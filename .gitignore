@@ -1,0 +1,8 @@
+.wrangler/
+worker/.wrangler/
+worker/wrangler.deploy.toml
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+*.log

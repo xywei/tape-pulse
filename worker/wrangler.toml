@@ -1,0 +1,23 @@
+name = "tape-pulse"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[rules]]
+type = "CompiledWasm"
+globs = ["**/*.wasm"]
+fallthrough = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tape-pulse-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+NEWS_FEED_URLS = "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain,https://feeds.bloomberg.com/markets/news.rss,https://feeds.bloomberg.com/technology/news.rss,https://feeds.content.dowjones.io/public/rss/mw_marketpulse"

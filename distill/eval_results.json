@@ -1,0 +1,71 @@
+{
+  "model": "Distilled 6-layer MiniLM-L6 Financial Sentiment Classifier (22.7M params)",
+  "teacher_id": "9mark9/finbert-minilm-sentiment",
+  "teacher_params": 33361155,
+  "student_params": 22714371,
+  "student_init": "even_layers_0_2_4_6_8_10",
+  "dataset_source": "nickmuchi/financial-classification:all",
+  "splits": {
+    "train_labeled": 3534,
+    "train_aux_soft": 24540,
+    "val_heldout": 505,
+    "test_heldout": 1010
+  },
+  "id2label": {
+    "0": "negative",
+    "1": "neutral",
+    "2": "positive"
+  },
+  "heldout_test_metrics": {
+    "teacher_12l_fp32_acc": 0.8812,
+    "teacher_12l_fp32_macro_f1": 0.8629,
+    "student_6l_fp32_acc": 0.8644,
+    "student_6l_fp32_macro_f1": 0.8509,
+    "student_6l_teacher_agree": 0.9248
+  },
+  "wasm_w7a8_binary": {
+    "raw_bytes": 23763,
+    "gzip_bytes": 6192,
+    "simd_opcode_count": 1350,
+    "relaxed_dot_i32_add_opcodes": 80,
+    "relaxed_madd_opcodes": 74,
+    "packed_weights_mb": 21.86,
+    "wasm_linear_memory_mb": 23.13
+  },
+  "w7a8_v8_parity_vs_fp32_student": {
+    "canonical_headlines_15": {
+      "full_w7a8": {
+        "agree": "15/15",
+        "agree_pct": 100.0,
+        "max_prob_err": 0.0224,
+        "mean_score_err_pt": 0.6
+      },
+      "prune_L2_to_16": {
+        "agree": "15/15",
+        "agree_pct": 100.0,
+        "max_prob_err": 0.0231,
+        "mean_score_err_pt": 1.27
+      }
+    },
+    "long_market_headlines_20_T14_to_T30": {
+      "full_w7a8": {
+        "agree": "19/20",
+        "agree_pct": 95.0,
+        "max_prob_err": 0.0409,
+        "mean_score_err_pt": 1.4
+      },
+      "prune_L2_to_16": {
+        "agree": "19/20",
+        "agree_pct": 95.0,
+        "max_prob_err": 0.0364,
+        "mean_score_err_pt": 1.15
+      },
+      "prune_L2_to_18": {
+        "agree": "20/20",
+        "agree_pct": 100.0,
+        "max_prob_err": 0.0351,
+        "mean_score_err_pt": 1.0
+      }
+    }
+  }
+}
