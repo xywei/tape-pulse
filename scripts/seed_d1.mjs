@@ -283,6 +283,7 @@ async function main() {
       "execute",
       args.db,
       args.remote ? "--remote" : "--local",
+      ...(args.remote ? ["--yes"] : []),
       "--config",
       args.config,
       "--file",

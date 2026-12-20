@@ -37,7 +37,7 @@ echo "    Resolved ${DB_NAME} -> ${DB_ID}"
 sed "s|REPLACE_WITH_D1_DATABASE_ID|${DB_ID}|g" "${WORKER_DIR}/wrangler.toml" > "${DEPLOY_TOML}"
 
 echo "==> [2/4] Applying worker/schema.sql to remote D1..."
-wrangler d1 execute "${DB_NAME}" --remote --config "${DEPLOY_TOML}" --file "${WORKER_DIR}/schema.sql"
+wrangler d1 execute "${DB_NAME}" --remote --yes --config "${DEPLOY_TOML}" --file "${WORKER_DIR}/schema.sql"
 
 echo "==> [3/4] Seeding initial live market headlines via local Wasm V8..."
 node "${ROOT_DIR}/scripts/seed_d1.mjs" --remote --config "${DEPLOY_TOML}" --limit 40
