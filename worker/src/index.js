@@ -178,9 +178,9 @@ function getEngine(env) {
 function scoreHeadline(eng, headline) {
   const ids = tokenizeWordPiece(headline, eng.vocab, MAX_TOKENS);
   const T = ids.length;
-  // Adaptive pruning for <= 10 ms Cloudflare Free Plan reliability across edge PoPs
-  const pruneLayer = T > 16 ? 2 : -1;
-  const pruneKeep = T > 22 ? 14 : T > 16 ? 16 : 0;
+  // Adaptive pruning for strict <= 10 ms Cloudflare Free Plan CPU across edge PoPs
+  const pruneLayer = T > 14 ? 2 : -1;
+  const pruneKeep = T > 14 ? 14 : 0;
 
   new Int32Array(eng.mem.buffer, eng.tokPtr, T).set(ids);
   eng.inst.exports.classify_finbert_w7(
@@ -384,40 +384,54 @@ async function runScheduledTick(env) {
   const fetchedAt = new Date().toISOString();
   const seen = new Set();
   const candidates = [];
+  const feedStats = [];
 
   await Promise.all(
     selectedFeeds.map(async (feedUrl) => {
       try {
         const resp = await fetch(feedUrl, {
           headers: {
-            "User-Agent": "TapePulseBot/1.0 (+https://developers.cloudflare.com/workers/)",
+            "User-Agent": "Mozilla/5.0 (compatible; TapePulse/1.0; +https://developers.cloudflare.com/workers/)",
             Accept: "application/rss+xml, application/xml, text/xml",
           },
           signal: AbortSignal.timeout(4000),
         });
-        if (!resp.ok) return;
+        if (!resp.ok) {
+          feedStats.push({ src: inferSource(feedUrl), status: resp.status, n: 0 });
+          return;
+        }
         const xml = await resp.text();
-        for (const item of parseRssItems(xml, feedUrl)) {
+        const parsed = parseRssItems(xml, feedUrl);
+        feedStats.push({ src: inferSource(feedUrl), status: resp.status, n: parsed.length });
+        for (const item of parsed) {
           if (seen.has(item.url)) continue;
           seen.add(item.url);
           candidates.push(item);
         }
-      } catch {
-        // Resilient to transient upstream feed errors
+      } catch (err) {
+        feedStats.push({ src: inferSource(feedUrl), err: String(err?.message || err) });
       }
     })
   );
 
-  // Batch insert up to 25 unseen headlines as 'pending' (< 0.5 ms CPU)
+  // Filter out recently seen URLs before capping batch insert to 25 rows (< 0.5 ms CPU)
+  let inserted = 0;
   if (candidates.length > 0) {
-    const insertStmt = env.DB.prepare(
-      `INSERT OR IGNORE INTO headlines (url, title, source, published_at, fetched_at, status)
-       VALUES (?, ?, ?, ?, ?, 'pending')`
-    );
-    const batch = candidates
-      .slice(0, 25)
-      .map((c) => insertStmt.bind(c.url, c.title, c.source, c.published_at, fetchedAt));
-    await env.DB.batch(batch);
+    const existingRes = await env.DB.prepare(
+      `SELECT url FROM headlines ORDER BY id DESC LIMIT 250`
+    ).all();
+    const existing = new Set((existingRes.results || []).map((r) => r.url));
+    const fresh = candidates.filter((c) => !existing.has(c.url)).slice(0, 25);
+    if (fresh.length > 0) {
+      const insertStmt = env.DB.prepare(
+        `INSERT OR IGNORE INTO headlines (url, title, source, published_at, fetched_at, status)
+         VALUES (?, ?, ?, ?, ?, 'pending')`
+      );
+      await env.DB.batch(
+        fresh.map((c) => insertStmt.bind(c.url, c.title, c.source, c.published_at, fetchedAt))
+      );
+      inserted = fresh.length;
+    }
   }
 
   // Pop at most 1 newest pending headline and score via Wasm (<= 10 ms Free Plan budget)
@@ -425,25 +439,29 @@ async function runScheduledTick(env) {
     `SELECT id, title FROM headlines WHERE status = 'pending' ORDER BY id DESC LIMIT 1`
   ).first();
 
-  if (!pending) return;
-  const eng = await getEngine(env);
-  const res = scoreHeadline(eng, pending.title);
-  await env.DB.prepare(
-    `UPDATE headlines
-     SET label = ?, score = ?, p_pos = ?, p_neg = ?, p_neu = ?, tokens = ?, pruned_to = ?, status = 'scored'
-     WHERE id = ?`
-  )
-    .bind(
-      res.label,
-      res.score,
-      res.probs.positive,
-      res.probs.negative,
-      res.probs.neutral,
-      res.tokens,
-      res.pruned_to,
-      pending.id
+  let scoredId = null;
+  if (pending) {
+    const eng = await getEngine(env);
+    const res = scoreHeadline(eng, pending.title);
+    await env.DB.prepare(
+      `UPDATE headlines
+       SET label = ?, score = ?, p_pos = ?, p_neg = ?, p_neu = ?, tokens = ?, pruned_to = ?, status = 'scored'
+       WHERE id = ?`
     )
-    .run();
+      .bind(
+        res.label,
+        res.score,
+        res.probs.positive,
+        res.probs.negative,
+        res.probs.neutral,
+        res.tokens,
+        res.pruned_to,
+        pending.id
+      )
+      .run();
+    scoredId = pending.id;
+  }
+  console.log(JSON.stringify({ cron_tick: true, feeds: feedStats, inserted, scored_id: scoredId }));
 }
 
 // }}}

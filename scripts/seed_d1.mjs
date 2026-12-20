@@ -209,8 +209,8 @@ function loadWasmEngine() {
   return (headline) => {
     const ids = tokenizeWordPiece(headline, vocab, 28);
     const T = ids.length;
-    const pruneLayer = T > 16 ? 2 : -1;
-    const pruneKeep = T > 22 ? 14 : T > 16 ? 16 : 0;
+    const pruneLayer = T > 14 ? 2 : -1;
+    const pruneKeep = T > 14 ? 14 : 0;
     new Int32Array(mem.buffer, tokPtr, T).set(ids);
     inst.exports.classify_finbert_w7(
       tokPtr, T, nLayers, pruneLayer, pruneKeep, -1, 0, cfgPtr, meta.ln_eps, wsPtr, layersPtr
