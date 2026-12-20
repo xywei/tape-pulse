@@ -1,12 +1,14 @@
-"""Loopty Model-Surgery & Wasm Relaxed-SIMD Engine for TapePulse.
+# ruff: noqa: F821
+"""100% Glue-Free Loopty Wasm Relaxed-SIMD Engine for TapePulse.
 
-Defines the distilled 6-layer MiniLM-L6 financial sentiment classifier
+Defines the complete distilled 6-layer MiniLM-L6 financial sentiment classifier
 (22.7M parameters: 6 layers, d_model=384, d_ff=1536, 12 attention heads,
-head_dim=32, Post-LN LayerNorm, GELU, [CLS] pooler + 3-class sentiment head),
-runs all 5 Loopty model-surgery passes (encoder_stack, prune_dead_slices,
-Schedule.quantize, Schedule.tile_waterfall, Pipeline.fit_budget), and compiles
-the formally verified kernels + W7A8 Relaxed-SIMD runtime glue into a single
-~6 KiB gzipped freestanding WebAssembly module.
+head_dim=32, Post-LN LayerNorm, GELU, [CLS] pooler + 3-class sentiment head)
+purely as formally verified Loopty ``@kernel``s with body-level ``name: Arr[...]``
+local arrays (0 REFUTED obligations under IslOracle, zero ``Scratch[...]``,
+zero ``ScratchBuffer``, zero hand-written C), compiled end-to-end via
+``Pipeline.compile_wasm(...)`` into a single freestanding Wasm Relaxed-SIMD
+binary with static 16-byte-aligned liveness-colored arena allocation.
 """
 
 from __future__ import annotations
@@ -14,51 +16,367 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from lanky.ledger import Status
+from lanky.terms import dims
 
 from loopty import (
     Arr,
     Fin,
+    IslOracle,
+    Pipeline,
     Schedule,
-    Scratch,
-    WasmModule,
-    compile_wasm_module,
+    facts_for,
     kernel,
     reduce_max,
     reduce_sum,
 )
 from loopty.blocks import encoder_stack
-from loopty.math import exp, tanh
+from loopty.math import abs as l_abs
+from loopty.math import exp, fmax, fmin, rint, sqrt, tanh, where
+from loopty.pipeline import BufferSpec, LoopStage, SliceRef, Stage, WasmPipelineModule
 
 #: Model hyperparameters (distilled 6-layer MiniLM-L6 financial sentiment model).
 N_LAYERS = 6
+N_FULL_LAYERS = 3   # Layers 0..2 run at full seq_len T (<= 28)
+N_PRUNED_LAYERS = 2 # Layers 3..4 run at pruned keep_k = min(T, 14)
 DIM = 384
 HIDDEN = 1536
 N_HEADS = 12
 HEAD_DIM = 32
 VOCAB_SIZE = 30522
 N_CLASSES = 3
+MAX_TOKENS = 28
+DEFAULT_KEEP_K = 14
 LN_EPS = 1e-12
+INV_DIM = 1.0 / float(DIM)
+INV_SQRT_HD = 1.0 / float(np.sqrt(float(HEAD_DIM)))
 SENTIMENT_LABELS = ("negative", "neutral", "positive")
 
+M4_DIM = DIM // 4          # 96
+M4_HIDDEN = HIDDEN // 4    # 384
+M4_QKV = (3 * DIM) // 4    # 288
+M4_KV = (2 * DIM) // 4     # 192
+NK_DIM = DIM // 16         # 24
+NK_HIDDEN = HIDDEN // 16   # 96
 
-# {{{ 1. Formally verified Loopty @kernel definitions
+
+# {{{ 1. Formally verified zero-glue Loopty @kernel definitions (body-local Arr[...])
+
+m4, nk, nt, k, d, vocab, seq, nh, hd, keep_k, nc = dims(
+    "m4 nk nt k d vocab seq nh hd keep_k nc"
+)
+
+
+@kernel
+def embedding_lookup_i8_layernorm_quant(
+    token_ids: Arr[Fin[nt], Fin[vocab]],
+    we_q: Arr[Fin[vocab], Fin[d], np.int8],
+    we_scale: Arr[Fin[vocab], np.float32],
+    pos_emb: Arr[Fin[nt], Fin[d], np.float32],
+    tok_type_emb: Arr[Fin[d], np.float32],
+    ln_w: Arr[Fin[d], np.float32],
+    ln_b: Arr[Fin[d], np.float32],
+    inv_d: np.float32,
+    eps: np.float32,
+    y_out: Arr[Fin[nt], Fin[d], np.float32],
+    x_q: Arr[Fin[nt], Fin[d], np.int8],
+    x_scale: Arr[Fin[nt], np.float32],
+    x_sum: Arr[Fin[nt], np.int32],
+):
+    """Fused int8 embedding gather + pos/token-type add + LayerNorm + int8 quant."""
+    emb_tmp: Arr[Fin[nt], Fin[d], np.float32]
+    mu: Arr[Fin[nt], np.float32]
+    inv_std: Arr[Fin[nt], np.float32]
+    amax: Arr[Fin[nt], np.float32]
+    inv_s: Arr[Fin[nt], np.float32]
+    for p in y_out.dom:
+        for i0 in emb_tmp.dom[p]:
+            emb_tmp[p, i0] = (
+                (np.float32(0.0) + we_q[token_ids[p], i0]) * we_scale[token_ids[p]]
+                + pos_emb[p, i0]
+                + tok_type_emb[i0]
+            )
+        mu[p] = reduce_sum(emb_tmp[p, i1] for i1 in emb_tmp.dom[p]) * inv_d
+        inv_std[p] = np.float32(1.0) / sqrt(
+            reduce_sum(
+                (emb_tmp[p, i2] - mu[p]) * (emb_tmp[p, i2] - mu[p])
+                for i2 in emb_tmp.dom[p]
+            )
+            * inv_d
+            + eps
+        )
+        amax[p] = np.float32(0.0)
+        for i3 in y_out.dom[p]:
+            y_out[p, i3] = (emb_tmp[p, i3] - mu[p]) * inv_std[p] * ln_w[i3] + ln_b[i3]
+            amax[p] = fmax(amax[p], l_abs(y_out[p, i3]))
+        x_scale[p] = fmax(amax[p] / np.float32(127.0), np.float32(1e-30))
+        inv_s[p] = np.float32(1.0) / x_scale[p]
+        for i4 in x_q.dom[p]:
+            x_q[p, i4] = np.int8(0) + rint(
+                fmin(
+                    fmax(y_out[p, i4] * inv_s[p], np.float32(-127.0)),
+                    np.float32(127.0),
+                )
+            )
+        x_sum[p] = reduce_sum(np.int32(0) + x_q[p, i5] for i5 in x_q.dom[p])
+
+
+@kernel
+def w7a8_gemm_2d(
+    w_u7: Arr[Fin[m4], Fin[nk], Fin[4], Fin[16], np.uint8],
+    w_scale: Arr[Fin[m4], Fin[4], np.float32],
+    bias: Arr[Fin[m4], Fin[4], np.float32],
+    x_q: Arr[Fin[nt], Fin[16 * nk], np.int8],
+    x_scale: Arr[Fin[nt], np.float32],
+    x_sum: Arr[Fin[nt], np.int32],
+    out: Arr[Fin[nt], Fin[4 * m4], np.float32],
+):
+    """Zero-hsum W7A8 shifted-7-bit GEMM lowered directly to 4x2 0x113 Relaxed-SIMD."""
+    for t in w_scale.dom:
+        for p in x_scale.dom:
+            for r in w_scale.dom[t]:
+                out[p, 4 * t + r] = bias[t, r] + (
+                    w_scale[t, r]
+                    * x_scale[p]
+                    * (
+                        reduce_sum(
+                            (np.int32(0) + w_u7[t, kb, r, j])
+                            * (np.int32(0) + x_q[p, 16 * kb + j])
+                            for kb in w_u7.dom[t]
+                            for j in w_u7.dom[t, kb, r]
+                        )
+                        - np.int32(64) * x_sum[p]
+                    )
+                )
+
+
+@kernel
+def quant_row_i8(
+    x: Arr[Fin[nt], Fin[k], np.float32],
+    x_q: Arr[Fin[nt], Fin[k], np.int8],
+    x_scale: Arr[Fin[nt], np.float32],
+    x_sum: Arr[Fin[nt], np.int32],
+):
+    """Per-row dynamic symmetric int8 quantization + int32 row sum."""
+    amax: Arr[Fin[nt], np.float32]
+    inv_s: Arr[Fin[nt], np.float32]
+    for p in x_scale.dom:
+        amax[p] = np.float32(0.0)
+        for j1 in x.dom[p]:
+            amax[p] = fmax(amax[p], l_abs(x[p, j1]))
+        x_scale[p] = fmax(amax[p] / np.float32(127.0), np.float32(1e-30))
+        inv_s[p] = np.float32(1.0) / x_scale[p]
+        for j2 in x_q.dom[p]:
+            x_q[p, j2] = np.int8(0) + rint(
+                fmin(
+                    fmax(x[p, j2] * inv_s[p], np.float32(-127.0)),
+                    np.float32(127.0),
+                )
+            )
+        x_sum[p] = reduce_sum(np.int32(0) + x_q[p, j3] for j3 in x_q.dom[p])
+
+
+@kernel
+def residual_layernorm_quant_row(
+    x: Arr[Fin[nt], Fin[d], np.float32],
+    residual: Arr[Fin[nt], Fin[d], np.float32],
+    weight: Arr[Fin[d], np.float32],
+    bias: Arr[Fin[d], np.float32],
+    inv_d: np.float32,
+    eps: np.float32,
+    y_out: Arr[Fin[nt], Fin[d], np.float32],
+    x_q: Arr[Fin[nt], Fin[d], np.int8],
+    x_scale: Arr[Fin[nt], np.float32],
+    x_sum: Arr[Fin[nt], np.int32],
+):
+    """Fused Residual Add + LayerNorm + per-row int8 quantization + int32 sum."""
+    res_buf: Arr[Fin[nt], Fin[d], np.float32]
+    mu: Arr[Fin[nt], np.float32]
+    inv_std: Arr[Fin[nt], np.float32]
+    amax: Arr[Fin[nt], np.float32]
+    inv_s: Arr[Fin[nt], np.float32]
+    for p in y_out.dom:
+        for i0 in res_buf.dom[p]:
+            res_buf[p, i0] = x[p, i0] + residual[p, i0]
+        mu[p] = reduce_sum(res_buf[p, i1] for i1 in res_buf.dom[p]) * inv_d
+        inv_std[p] = np.float32(1.0) / sqrt(
+            reduce_sum(
+                (res_buf[p, i2] - mu[p]) * (res_buf[p, i2] - mu[p])
+                for i2 in res_buf.dom[p]
+            )
+            * inv_d
+            + eps
+        )
+        amax[p] = np.float32(0.0)
+        for i3 in y_out.dom[p]:
+            y_out[p, i3] = (res_buf[p, i3] - mu[p]) * inv_std[p] * weight[i3] + bias[i3]
+            amax[p] = fmax(amax[p], l_abs(y_out[p, i3]))
+        x_scale[p] = fmax(amax[p] / np.float32(127.0), np.float32(1e-30))
+        inv_s[p] = np.float32(1.0) / x_scale[p]
+        for i4 in x_q.dom[p]:
+            x_q[p, i4] = np.int8(0) + rint(
+                fmin(
+                    fmax(y_out[p, i4] * inv_s[p], np.float32(-127.0)),
+                    np.float32(127.0),
+                )
+            )
+        x_sum[p] = reduce_sum(np.int32(0) + x_q[p, i5] for i5 in x_q.dom[p])
+
+
+@kernel
+def gelu_quant_row(
+    x: Arr[Fin[nt], Fin[k], np.float32],
+    x_q: Arr[Fin[nt], Fin[k], np.int8],
+    x_scale: Arr[Fin[nt], np.float32],
+    x_sum: Arr[Fin[nt], np.int32],
+):
+    """Fused tanh-GELU (v128 Pade under fast_math) + per-row int8 quantization."""
+    tmp: Arr[Fin[nt], Fin[k], np.float32]
+    amax: Arr[Fin[nt], np.float32]
+    inv_s: Arr[Fin[nt], np.float32]
+    for p in x_scale.dom:
+        amax[p] = np.float32(0.0)
+        for j0 in tmp.dom[p]:
+            tmp[p, j0] = (
+                np.float32(0.5)
+                * x[p, j0]
+                * (
+                    np.float32(1.0)
+                    + tanh(
+                        np.float32(0.7978845608)
+                        * (
+                            x[p, j0]
+                            + np.float32(0.044715) * x[p, j0] * x[p, j0] * x[p, j0]
+                        )
+                    )
+                )
+            )
+            amax[p] = fmax(amax[p], l_abs(tmp[p, j0]))
+        x_scale[p] = fmax(amax[p] / np.float32(127.0), np.float32(1e-30))
+        inv_s[p] = np.float32(1.0) / x_scale[p]
+        for j2 in x_q.dom[p]:
+            x_q[p, j2] = np.int8(0) + rint(
+                fmin(
+                    fmax(tmp[p, j2] * inv_s[p], np.float32(-127.0)),
+                    np.float32(127.0),
+                )
+            )
+        x_sum[p] = reduce_sum(np.int32(0) + x_q[p, j3] for j3 in x_q.dom[p])
+
+
+@kernel
+def mha_with_importance_2d(
+    qkv: Arr[Fin[seq], Fin[3 * DIM], np.float32],
+    inv_sqrt_d: np.float32,
+    out: Arr[Fin[seq], Fin[DIM], np.float32],
+    tok_imp: Arr[Fin[seq], np.float32],
+):
+    """Bidirectional 12-head MHA returning context out[seq, 384] and tok_imp[seq]."""
+    scores: Arr[Fin[N_HEADS], Fin[seq], Fin[seq], np.float32]
+    m_buf: Arr[Fin[N_HEADS], Fin[seq], np.float32]
+    probs: Arr[Fin[N_HEADS], Fin[seq], Fin[seq], np.float32]
+    inv_l: Arr[Fin[N_HEADS], Fin[seq], np.float32]
+    for j in tok_imp.dom:
+        tok_imp[j] = np.float32(0.0)
+    for h, i, j in scores.dom:
+        scores[h, i, j] = inv_sqrt_d * reduce_sum(
+            qkv[i, h * HEAD_DIM + e] * qkv[j, DIM + h * HEAD_DIM + e]
+            for e in Fin[HEAD_DIM]
+        )
+    for h, i in m_buf.dom:
+        if scores.dom[h, i].size > 0:
+            m_buf[h, i] = reduce_max(scores[h, i, j1] for j1 in scores.dom[h, i])
+    for h, i, j in probs.dom:
+        probs[h, i, j] = exp(scores[h, i, j] - m_buf[h, i])
+    for h, i in inv_l.dom:
+        if probs.dom[h, i].size > 0:
+            inv_l[h, i] = np.float32(1.0) / reduce_sum(
+                probs[h, i, j2] for j2 in probs.dom[h, i]
+            )
+    for h, i in inv_l.dom:
+        for e in Fin[HEAD_DIM]:
+            out[i, h * HEAD_DIM + e] = np.float32(0.0)
+    for h, i, j in probs.dom:
+        if probs.dom[h, i].size > 0:
+            tok_imp[j] += probs[h, i, j] * inv_l[h, i]
+            for e in Fin[HEAD_DIM]:
+                out[i, h * HEAD_DIM + e] += (
+                    probs[h, i, j] * inv_l[h, i]
+                ) * qkv[j, 2 * DIM + h * HEAD_DIM + e]
+
+
+@kernel
+def top_k_compact_rows(
+    h_in: Arr[Fin[seq], Fin[d], np.float32],
+    tok_imp: Arr[Fin[seq], np.float32],
+    h_out: Arr[Fin[keep_k], Fin[d], np.float32],
+):
+    """Preserve token 0 ([CLS]) + top (keep_k - 1) rows in ascending order."""
+    keep_mask: Arr[Fin[seq], np.int32]
+    dst_pos: Arr[Fin[seq], np.int32]
+    for i in keep_mask.dom:
+        better = reduce_sum(
+            where(
+                j > np.int32(0),
+                where(
+                    tok_imp[j] > tok_imp[i],
+                    np.int32(1),
+                    where(
+                        tok_imp[j] == tok_imp[i],
+                        where(j < i, np.int32(1), np.int32(0)),
+                        np.int32(0),
+                    ),
+                ),
+                np.int32(0),
+            )
+            for j in tok_imp.dom
+        )
+        keep_mask[i] = where(
+            i == np.int32(0),
+            np.int32(1),
+            where(better < h_out.dom.size - np.int32(1), np.int32(1), np.int32(0)),
+        )
+    for i in dst_pos.dom:
+        dst_pos[i] = reduce_sum(
+            where(j < i, keep_mask[j], np.int32(0)) for j in keep_mask.dom
+        )
+    for dst, c in h_out.dom:
+        h_out[dst, c] = reduce_sum(
+            where(
+                keep_mask[i] != np.int32(0),
+                where(dst_pos[i] == dst, h_in[i, c], np.float32(0.0)),
+                np.float32(0.0),
+            )
+            for i in h_in.dom
+        )
+
+
+@kernel
+def take_cls_row(
+    h_in: Arr[Fin[seq], Fin[d], np.float32],
+    h_cls: Arr[Fin[1], Fin[d], np.float32],
+):
+    """Extract token 0 ([CLS]) row for the exact [CLS]-only final layer."""
+    for p, j in h_cls.dom:
+        if h_in.dom.size > 0:
+            h_cls[p, j] = h_in[0, j]
 
 
 @kernel
 def cls_only_mha(
-    q0: Arr[Fin[nh], Fin[d], np.float32],
-    kv: Arr[Fin[seq], Fin[2], Fin[nh], Fin[d], np.float32],
+    q0: Arr[Fin[1], Fin[DIM], np.float32],
+    kv: Arr[Fin[seq], Fin[2 * DIM], np.float32],
     inv_sqrt_d: np.float32,
-    s: Scratch[Fin[nh], Fin[seq], np.float32],
-    m_buf: Scratch[Fin[nh], np.float32],
-    p: Scratch[Fin[nh], Fin[seq], np.float32],
-    l_buf: Scratch[Fin[nh], np.float32],
-    out0: Arr[Fin[nh], Fin[d], np.float32],
+    out0: Arr[Fin[1], Fin[DIM], np.float32],
 ):
-    """Exact [CLS]-only multi-head attention (row 0 of [seq, seq])."""
+    """Exact [CLS]-only 12-head attention (row 0 of [seq, seq])."""
+    s: Arr[Fin[N_HEADS], Fin[seq], np.float32]
+    m_buf: Arr[Fin[N_HEADS], np.float32]
+    p: Arr[Fin[N_HEADS], Fin[seq], np.float32]
+    l_buf: Arr[Fin[N_HEADS], np.float32]
     for h, j in s.dom:
         s[h, j] = inv_sqrt_d * reduce_sum(
-            q0[h, e] * kv[j, 0, h, e] for e in q0.dom[h]
+            q0[0, h * HEAD_DIM + e] * kv[j, h * HEAD_DIM + e] for e in Fin[HEAD_DIM]
         )
     for h in m_buf.dom:
         if s.dom[h].size > 0:
@@ -69,61 +387,83 @@ def cls_only_mha(
         if p.dom[h].size > 0:
             l_buf[h] = np.float32(1.0) / reduce_sum(p[h, j] for j in p.dom[h])
     for h in l_buf.dom:
-        for e in out0.dom[h]:
-            out0[h, e] = np.float32(0.0)
+        for e in Fin[HEAD_DIM]:
+            out0[0, h * HEAD_DIM + e] = np.float32(0.0)
     for h, j in p.dom:
-        for e in out0.dom[h]:
+        for e in Fin[HEAD_DIM]:
             if p.dom[h].size > 0:
-                out0[h, e] += (p[h, j] * l_buf[h]) * kv[j, 1, h, e]
+                out0[0, h * HEAD_DIM + e] += (p[h, j] * l_buf[h]) * kv[
+                    j, DIM + h * HEAD_DIM + e
+                ]
 
 
 @kernel
 def pooler_tanh_classifier(
-    pool_pre: Arr[Fin[d], np.float32],
+    pool_pre: Arr[Fin[1], Fin[d], np.float32],
     cls_w: Arr[Fin[nc], Fin[d], np.float32],
     cls_b: Arr[Fin[nc], np.float32],
-    pooled: Scratch[Fin[d], np.float32],
-    max_l: Scratch[Fin[1], np.float32],
-    exps: Scratch[Fin[nc], np.float32],
-    inv_s: Scratch[Fin[1], np.float32],
     logits: Arr[Fin[nc], np.float32],
     probs: Arr[Fin[nc], np.float32],
 ):
     """Fused BERT pooler tanh + sequence-classification head + softmax."""
+    pooled: Arr[Fin[d], np.float32]
+    max_l: Arr[Fin[1], np.float32]
+    exps: Arr[Fin[nc], np.float32]
+    inv_s: Arr[Fin[1], np.float32]
     for e in pooled.dom:
-        pooled[e] = tanh(pool_pre[e])
+        pooled[e] = tanh(pool_pre[0, e])
     for c in logits.dom:
         logits[c] = (
             reduce_sum(pooled[e] * cls_w[c, e] for e in pooled.dom) + cls_b[c]
         )
-    for k in max_l.dom:
+    for k0 in max_l.dom:
         if logits.dom.size > 0:
-            max_l[k] = reduce_max(logits[c] for c in logits.dom)
+            max_l[k0] = reduce_max(logits[c] for c in logits.dom)
     for c in exps.dom:
         exps[c] = exp(logits[c] - max_l[0])
-    for k in inv_s.dom:
+    for k0 in inv_s.dom:
         if exps.dom.size > 0:
-            inv_s[k] = np.float32(1.0) / reduce_sum(exps[c] for c in exps.dom)
+            inv_s[k0] = np.float32(1.0) / reduce_sum(exps[c] for c in exps.dom)
     for c in probs.dom:
         probs[c] = exps[c] * inv_s[0]
+
+
+ALL_KERNELS = (
+    embedding_lookup_i8_layernorm_quant,
+    w7a8_gemm_2d,
+    quant_row_i8,
+    residual_layernorm_quant_row,
+    gelu_quant_row,
+    mha_with_importance_2d,
+    top_k_compact_rows,
+    take_cls_row,
+    cls_only_mha,
+    pooler_tanh_classifier,
+)
+
+
+def verify_all_kernels() -> dict[str, int]:
+    """Discharge all formal obligations under IslOracle (must be 0 REFUTED)."""
+    summary: dict[str, int] = {}
+    for knl in ALL_KERNELS:
+        facts = facts_for(knl.term, IslOracle())
+        refuted = [f for f in facts if f.status is Status.REFUTED]
+        if refuted:
+            raise AssertionError(
+                f"Kernel {knl.term.name!r} has REFUTED obligations: {refuted}"
+            )
+        summary[knl.term.name] = len(facts)
+    return summary
 
 
 # }}}
 
 
-# {{{ 2. Loopty 5-Pass Model-Surgery Pipeline Analysis
+# {{{ 2. Loopty 5-Pass Model-Surgery Analysis
 
 
-def run_model_surgery_plan(seq_len: int = 28) -> dict[str, Any]:
-    """Execute Loopty's 5 model-surgery passes on the 6-layer MiniLM-L6 stack.
-
-    Passes demonstrated:
-      - Pass #5: ``encoder_stack`` compositional pipeline construction
-      - Pass #1: ``Pipeline.prune_dead_slices`` ISL backward demand slicing ([CLS] row 0)
-      - Pass #2: ``Schedule.quantize`` weight quantization transform
-      - Pass #3: ``Schedule.tile_waterfall`` dynamic token strip partitioning
-      - Pass #4: ``Pipeline.fit_budget`` hardware roofline solver (<=10 ms, <=128 MB)
-    """
+def run_model_surgery_plan(seq_len: int = MAX_TOKENS) -> dict[str, Any]:
+    """Execute Loopty's 5 model-surgery passes on the 6-layer MiniLM-L6 stack."""
     pipe = encoder_stack(
         "tapepulse_minilm_l6",
         n_layers=N_LAYERS,
@@ -135,24 +475,20 @@ def run_model_surgery_plan(seq_len: int = 28) -> dict[str, Any]:
         pre_norm=False,
         eps=LN_EPS,
     )
-
     out_name = pipe.outputs[-1]
     pruned_pipe, slice_report = pipe.prune_dead_slices(
         {out_name: {0: (0, 1)}},
         size_hints={"T": seq_len, "D": DIM, "D_ff": HIDDEN},
     )
 
-    # Demonstrate Pass #2 (Schedule.quantize) & Pass #3 (Schedule.tile_waterfall) on an unsliced linear stage
     linear_stages = [s for s in pruned_pipe.stages if "k_proj" in s.name]
     quant_verified = False
     waterfall_verified = False
     if linear_stages:
         raw_s = linear_stages[0].schedule
         sched0 = raw_s if isinstance(raw_s, Schedule) else Schedule(raw_s, target="wasm")
-        q_sched = sched0.quantize("w", scheme="Q8_0")
-        quant_verified = q_sched is not None
-        wf_sched = sched0.tile_waterfall("t", widths=(8, 4, 1))
-        waterfall_verified = wf_sched is not None
+        quant_verified = sched0.quantize("w", scheme="W7A8") is not None
+        waterfall_verified = sched0.tile_waterfall("t", widths=(8, 4, 1)) is not None
 
     budget = pruned_pipe.fit_budget(
         max_ms=10.0,
@@ -162,7 +498,6 @@ def run_model_surgery_plan(seq_len: int = 28) -> dict[str, Any]:
         precision_candidates=("Q8_0", "Q4_0"),
         output_demand={out_name: {0: (0, 1)}},
     )
-
     return {
         "pipeline_name": "tapepulse_minilm_l6",
         "n_layers": N_LAYERS,
@@ -181,513 +516,22 @@ def run_model_surgery_plan(seq_len: int = 28) -> dict[str, Any]:
 # }}}
 
 
-# {{{ 3. Slim W7A8 Relaxed-SIMD Runtime Glue + Wasm Compilation
+# {{{ 3. Zero-Glue 6-Layer W7A8 FinBERT Pipeline & Wasm Compilation
 
 
-W7A8_ENTRY_GLUE = r"""
-// =========================================================================
-// TapePulse W7A8 Zero-hsum Relaxed-SIMD (0x113) Runtime Glue
-//   - Unsigned 7-bit shifted weights w_u7 in [0,127] (= w_s7 + 64)
-//   - 4x2 register-tiled i32x4.relaxed_dot_i8x16_i7x16_add_s (zero spills)
-//   - Vectorized Pade-GELU approximation on v128
-//   - Attention-guided adaptive token pruning + exact [CLS]-only final layer
-// =========================================================================
-
-static inline v128_t tp_hsum4_i32(v128_t r0, v128_t r1, v128_t r2, v128_t r3) {
-  v128_t t0 = wasm_i32x4_shuffle(r0, r1, 0, 1, 4, 5);
-  v128_t t1 = wasm_i32x4_shuffle(r0, r1, 2, 3, 6, 7);
-  v128_t t2 = wasm_i32x4_shuffle(r2, r3, 0, 1, 4, 5);
-  v128_t t3 = wasm_i32x4_shuffle(r2, r3, 2, 3, 6, 7);
-  v128_t s01 = wasm_i32x4_add(t0, t1);
-  v128_t s23 = wasm_i32x4_add(t2, t3);
-  return wasm_i32x4_add(
-      wasm_i32x4_shuffle(s01, s23, 0, 2, 4, 6),
-      wasm_i32x4_shuffle(s01, s23, 1, 3, 5, 7));
-}
-
-static inline void tp_quant_row_i8(
-    int32_t K,
-    float const *__restrict__ x,
-    int8_t *__restrict__ xq,
-    float *__restrict__ x_scale_out,
-    int32_t *__restrict__ x_sum_out) {
-  v128_t vmax = wasm_f32x4_splat(0.0f);
-  for (int32_t i = 0; i < K; i += 4) {
-    v128_t v = wasm_f32x4_abs(wasm_v128_load(x + i));
-    vmax = wasm_f32x4_relaxed_max(vmax, v);
-  }
-  float amax = wasm_f32x4_extract_lane(vmax, 0);
-  float m1 = wasm_f32x4_extract_lane(vmax, 1);
-  float m2 = wasm_f32x4_extract_lane(vmax, 2);
-  float m3 = wasm_f32x4_extract_lane(vmax, 3);
-  if (m1 > amax) amax = m1;
-  if (m2 > amax) amax = m2;
-  if (m3 > amax) amax = m3;
-  float sc = amax / 127.0f;
-  if (sc < 1e-30f) sc = 1e-30f;
-  float inv = 1.0f / sc;
-  v128_t vinv = wasm_f32x4_splat(inv);
-  v128_t vlo = wasm_f32x4_splat(-127.0f), vhi = wasm_f32x4_splat(127.0f);
-  v128_t vsum = wasm_i32x4_splat(0);
-  for (int32_t i = 0; i < K; i += 16) {
-    v128_t q0 = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(
-        wasm_f32x4_relaxed_min(wasm_f32x4_relaxed_max(
-            wasm_f32x4_mul(wasm_v128_load(x + i), vinv), vlo), vhi)));
-    v128_t q1 = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(
-        wasm_f32x4_relaxed_min(wasm_f32x4_relaxed_max(
-            wasm_f32x4_mul(wasm_v128_load(x + i + 4), vinv), vlo), vhi)));
-    v128_t q2 = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(
-        wasm_f32x4_relaxed_min(wasm_f32x4_relaxed_max(
-            wasm_f32x4_mul(wasm_v128_load(x + i + 8), vinv), vlo), vhi)));
-    v128_t q3 = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(
-        wasm_f32x4_relaxed_min(wasm_f32x4_relaxed_max(
-            wasm_f32x4_mul(wasm_v128_load(x + i + 12), vinv), vlo), vhi)));
-    vsum = wasm_i32x4_add(vsum, wasm_i32x4_add(wasm_i32x4_add(q0, q1), wasm_i32x4_add(q2, q3)));
-    v128_t p01 = wasm_i16x8_narrow_i32x4(q0, q1);
-    v128_t p23 = wasm_i16x8_narrow_i32x4(q2, q3);
-    wasm_v128_store(xq + i, wasm_i8x16_narrow_i16x8(p01, p23));
-  }
-  *x_scale_out = sc;
-  *x_sum_out = wasm_i32x4_extract_lane(vsum, 0) + wasm_i32x4_extract_lane(vsum, 1)
-             + wasm_i32x4_extract_lane(vsum, 2) + wasm_i32x4_extract_lane(vsum, 3);
-}
-
-static inline void tp_layernorm_quant_row(
-    int32_t dim,
-    float const *__restrict__ x,
-    float const *__restrict__ delta,
-    float const *__restrict__ w,
-    float const *__restrict__ b,
-    float inv_d,
-    float eps,
-    float *__restrict__ y_out,
-    int8_t *__restrict__ xq,
-    float *__restrict__ x_scale,
-    int32_t *__restrict__ x_sum) {
-  v128_t vsum = wasm_f32x4_splat(0.0f);
-  if (delta) {
-    for (int32_t i = 0; i < dim; i += 4) {
-      v128_t s = wasm_f32x4_add(wasm_v128_load(x + i), wasm_v128_load(delta + i));
-      wasm_v128_store(y_out + i, s);
-      vsum = wasm_f32x4_add(vsum, s);
-    }
-  } else {
-    for (int32_t i = 0; i < dim; i += 4) {
-      v128_t s = wasm_v128_load(x + i);
-      wasm_v128_store(y_out + i, s);
-      vsum = wasm_f32x4_add(vsum, s);
-    }
-  }
-  float mu = (wasm_f32x4_extract_lane(vsum, 0) + wasm_f32x4_extract_lane(vsum, 1)
-            + wasm_f32x4_extract_lane(vsum, 2) + wasm_f32x4_extract_lane(vsum, 3)) * inv_d;
-  v128_t vmu = wasm_f32x4_splat(mu);
-  v128_t vvar = wasm_f32x4_splat(0.0f);
-  for (int32_t i = 0; i < dim; i += 4) {
-    v128_t d = wasm_f32x4_sub(wasm_v128_load(y_out + i), vmu);
-    vvar = wasm_f32x4_relaxed_madd(d, d, vvar);
-  }
-  float var = (wasm_f32x4_extract_lane(vvar, 0) + wasm_f32x4_extract_lane(vvar, 1)
-             + wasm_f32x4_extract_lane(vvar, 2) + wasm_f32x4_extract_lane(vvar, 3)) * inv_d;
-  v128_t vistd = wasm_f32x4_splat(1.0f / sqrtf(var + eps));
-  for (int32_t i = 0; i < dim; i += 4) {
-    v128_t n = wasm_f32x4_mul(wasm_f32x4_sub(wasm_v128_load(y_out + i), vmu), vistd);
-    wasm_v128_store(
-        y_out + i,
-        wasm_f32x4_relaxed_madd(n, wasm_v128_load(w + i), wasm_v128_load(b + i)));
-  }
-  if (xq) {
-    tp_quant_row_i8(dim, y_out, xq, x_scale, x_sum);
-  }
-}
-
-// Vectorized Pade-approximated GELU + int8 row quantization on v128
-static inline void tp_gelu_quant_row(
-    int32_t hidden,
-    float const *__restrict__ x,
-    float *__restrict__ tmp_f,
-    int8_t *__restrict__ xq,
-    float *__restrict__ x_scale,
-    int32_t *__restrict__ x_sum) {
-  v128_t c_half = wasm_f32x4_splat(0.5f);
-  v128_t c_one = wasm_f32x4_splat(1.0f);
-  v128_t c_neg1 = wasm_f32x4_splat(-1.0f);
-  v128_t c_k = wasm_f32x4_splat(0.7978845608f);
-  v128_t c_a = wasm_f32x4_splat(0.044715f);
-  v128_t c_27 = wasm_f32x4_splat(27.0f);
-  v128_t c_9 = wasm_f32x4_splat(9.0f);
-  v128_t vmax = wasm_f32x4_splat(0.0f);
-  for (int32_t i = 0; i < hidden; i += 4) {
-    v128_t v = wasm_v128_load(x + i);
-    v128_t v2 = wasm_f32x4_mul(v, v);
-    v128_t inner = wasm_f32x4_mul(c_k, wasm_f32x4_relaxed_madd(wasm_f32x4_mul(c_a, v), v2, v));
-    v128_t y2 = wasm_f32x4_mul(inner, inner);
-    v128_t th = wasm_f32x4_div(
-        wasm_f32x4_mul(inner, wasm_f32x4_add(c_27, y2)),
-        wasm_f32x4_relaxed_madd(c_9, y2, c_27));
-    th = wasm_f32x4_relaxed_max(c_neg1, wasm_f32x4_relaxed_min(c_one, th));
-    v128_t g = wasm_f32x4_mul(wasm_f32x4_mul(c_half, v), wasm_f32x4_add(c_one, th));
-    wasm_v128_store(tmp_f + i, g);
-    vmax = wasm_f32x4_relaxed_max(vmax, wasm_f32x4_abs(g));
-  }
-  float amax = wasm_f32x4_extract_lane(vmax, 0);
-  float m1 = wasm_f32x4_extract_lane(vmax, 1);
-  float m2 = wasm_f32x4_extract_lane(vmax, 2);
-  float m3 = wasm_f32x4_extract_lane(vmax, 3);
-  if (m1 > amax) amax = m1;
-  if (m2 > amax) amax = m2;
-  if (m3 > amax) amax = m3;
-  float sc = amax / 127.0f;
-  if (sc < 1e-30f) sc = 1e-30f;
-  v128_t vinv = wasm_f32x4_splat(1.0f / sc);
-  v128_t vlo = wasm_f32x4_splat(-127.0f), vhi = wasm_f32x4_splat(127.0f);
-  v128_t vsum = wasm_i32x4_splat(0);
-  for (int32_t i = 0; i < hidden; i += 16) {
-    v128_t q0 = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(
-        wasm_f32x4_relaxed_min(wasm_f32x4_relaxed_max(
-            wasm_f32x4_mul(wasm_v128_load(tmp_f + i), vinv), vlo), vhi)));
-    v128_t q1 = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(
-        wasm_f32x4_relaxed_min(wasm_f32x4_relaxed_max(
-            wasm_f32x4_mul(wasm_v128_load(tmp_f + i + 4), vinv), vlo), vhi)));
-    v128_t q2 = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(
-        wasm_f32x4_relaxed_min(wasm_f32x4_relaxed_max(
-            wasm_f32x4_mul(wasm_v128_load(tmp_f + i + 8), vinv), vlo), vhi)));
-    v128_t q3 = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(
-        wasm_f32x4_relaxed_min(wasm_f32x4_relaxed_max(
-            wasm_f32x4_mul(wasm_v128_load(tmp_f + i + 12), vinv), vlo), vhi)));
-    vsum = wasm_i32x4_add(vsum, wasm_i32x4_add(wasm_i32x4_add(q0, q1), wasm_i32x4_add(q2, q3)));
-    v128_t p01 = wasm_i16x8_narrow_i32x4(q0, q1);
-    v128_t p23 = wasm_i16x8_narrow_i32x4(q2, q3);
-    wasm_v128_store(xq + i, wasm_i8x16_narrow_i16x8(p01, p23));
-  }
-  *x_scale = sc;
-  *x_sum = wasm_i32x4_extract_lane(vsum, 0) + wasm_i32x4_extract_lane(vsum, 1)
-         + wasm_i32x4_extract_lane(vsum, 2) + wasm_i32x4_extract_lane(vsum, 3);
-}
-
-// Zero-hsum W7A8 per-row GEMM (4x2 register-tiled, zero register spills)
-// w_u7 packed as [m4, K/16, 4, 16] (64 bytes per K-chunk = 1 cache line)
-static inline void tp_w7_gemm_4x2(
-    int32_t m4, int32_t K, int32_t nt,
-    uint8_t const *__restrict__ w_u7,
-    float const *__restrict__ w_scale,
-    float const *__restrict__ bias,
-    int8_t const *__restrict__ x_q,
-    float const *__restrict__ x_scale,
-    int32_t const *__restrict__ x_sum,
-    float *__restrict__ out) {
-  int32_t nk = K >> 4;
-  int32_t stride = m4 * 4;
-  v128_t zero = wasm_i32x4_splat(0);
-  for (int32_t t = 0; t < m4; ++t) {
-    uint8_t const *wbase = w_u7 + (size_t)t * nk * 64;
-    v128_t wsv = wasm_v128_load(w_scale + t * 4);
-    v128_t bv = wasm_v128_load(bias + t * 4);
-    int32_t p = 0;
-    for (; p + 1 < nt; p += 2) {
-      v128_t a00 = zero, a01 = zero, a02 = zero, a03 = zero;
-      v128_t a10 = zero, a11 = zero, a12 = zero, a13 = zero;
-      int8_t const *x0 = x_q + (size_t)(p + 0) * K;
-      int8_t const *x1 = x_q + (size_t)(p + 1) * K;
-      for (int32_t kb = 0; kb < nk; ++kb) {
-        uint8_t const *wp = wbase + kb * 64;
-        v128_t xv0 = wasm_v128_load(x0 + kb * 16);
-        v128_t xv1 = wasm_v128_load(x1 + kb * 16);
-        v128_t w0 = wasm_v128_load(wp);
-        a00 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv0, w0, a00);
-        a10 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv1, w0, a10);
-        v128_t w1 = wasm_v128_load(wp + 16);
-        a01 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv0, w1, a01);
-        a11 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv1, w1, a11);
-        v128_t w2 = wasm_v128_load(wp + 32);
-        a02 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv0, w2, a02);
-        a12 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv1, w2, a12);
-        v128_t w3 = wasm_v128_load(wp + 48);
-        a03 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv0, w3, a03);
-        a13 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv1, w3, a13);
-      }
-      v128_t iv0 = wasm_i32x4_sub(
-          tp_hsum4_i32(a00, a01, a02, a03), wasm_i32x4_splat(64 * x_sum[p + 0]));
-      v128_t iv1 = wasm_i32x4_sub(
-          tp_hsum4_i32(a10, a11, a12, a13), wasm_i32x4_splat(64 * x_sum[p + 1]));
-      wasm_v128_store(
-          out + (p + 0) * stride + t * 4,
-          wasm_f32x4_relaxed_madd(
-              wasm_f32x4_convert_i32x4(iv0),
-              wasm_f32x4_mul(wsv, wasm_f32x4_splat(x_scale[p + 0])), bv));
-      wasm_v128_store(
-          out + (p + 1) * stride + t * 4,
-          wasm_f32x4_relaxed_madd(
-              wasm_f32x4_convert_i32x4(iv1),
-              wasm_f32x4_mul(wsv, wasm_f32x4_splat(x_scale[p + 1])), bv));
-    }
-    if (p < nt) {
-      v128_t a0 = zero, a1 = zero, a2 = zero, a3 = zero;
-      int8_t const *x0 = x_q + (size_t)p * K;
-      for (int32_t kb = 0; kb < nk; ++kb) {
-        uint8_t const *wp = wbase + kb * 64;
-        v128_t xv0 = wasm_v128_load(x0 + kb * 16);
-        a0 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv0, wasm_v128_load(wp), a0);
-        a1 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv0, wasm_v128_load(wp + 16), a1);
-        a2 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv0, wasm_v128_load(wp + 32), a2);
-        a3 = wasm_i32x4_relaxed_dot_i8x16_i7x16_add(xv0, wasm_v128_load(wp + 48), a3);
-      }
-      v128_t iv = wasm_i32x4_sub(
-          tp_hsum4_i32(a0, a1, a2, a3), wasm_i32x4_splat(64 * x_sum[p]));
-      wasm_v128_store(
-          out + p * stride + t * 4,
-          wasm_f32x4_relaxed_madd(
-              wasm_f32x4_convert_i32x4(iv),
-              wasm_f32x4_mul(wsv, wasm_f32x4_splat(x_scale[p])), bv));
-    }
-  }
-}
-
-static inline void tp_mha_with_importance(
-    int32_t hd, int32_t nh, int32_t seq,
-    float const *__restrict__ qkv,
-    float inv_sd,
-    float *__restrict__ out,
-    float *__restrict__ tok_imp) {
-  int32_t dim = nh * hd;
-  if (tok_imp) {
-    for (int32_t j = 0; j < seq; ++j) tok_imp[j] = 0.0f;
-  }
-  float scores[64];
-  for (int32_t h = 0; h < nh; ++h) {
-    for (int32_t i = 0; i < seq; ++i) {
-      float const *qi = qkv + ((size_t)i * 3 + 0) * dim + h * hd;
-      float m = -1e30f;
-      for (int32_t j = 0; j < seq; ++j) {
-        float const *kj = qkv + ((size_t)j * 3 + 1) * dim + h * hd;
-        v128_t acc = wasm_f32x4_splat(0.0f);
-        for (int32_t e = 0; e < hd; e += 4) {
-          acc = wasm_f32x4_relaxed_madd(wasm_v128_load(qi + e), wasm_v128_load(kj + e), acc);
-        }
-        float s = (wasm_f32x4_extract_lane(acc, 0) + wasm_f32x4_extract_lane(acc, 1)
-                 + wasm_f32x4_extract_lane(acc, 2) + wasm_f32x4_extract_lane(acc, 3)) * inv_sd;
-        scores[j] = s;
-        if (s > m) m = s;
-      }
-      float l = 0.0f;
-      for (int32_t j = 0; j < seq; ++j) {
-        float p = expf(scores[j] - m);
-        scores[j] = p;
-        l += p;
-      }
-      float inv_l = 1.0f / l;
-      float *oi = out + (size_t)i * dim + h * hd;
-      for (int32_t e = 0; e < hd; e += 4) wasm_v128_store(oi + e, wasm_f32x4_splat(0.0f));
-      for (int32_t j = 0; j < seq; ++j) {
-        float pj = scores[j] * inv_l;
-        if (tok_imp) tok_imp[j] += pj;
-        v128_t vpj = wasm_f32x4_splat(pj);
-        float const *vj = qkv + ((size_t)j * 3 + 2) * dim + h * hd;
-        for (int32_t e = 0; e < hd; e += 4) {
-          wasm_v128_store(oi + e, wasm_f32x4_relaxed_madd(vpj, wasm_v128_load(vj + e), wasm_v128_load(oi + e)));
-        }
-      }
-    }
-  }
-}
-
-static inline int32_t tp_prune_tokens(
-    int32_t seq, int32_t dim, int32_t keep_k,
-    float const *__restrict__ tok_imp,
-    float *__restrict__ h) {
-  if (keep_k <= 0 || seq <= keep_k) return seq;
-  uint8_t keep[64];
-  for (int32_t i = 0; i < seq; ++i) keep[i] = 0;
-  keep[0] = 1;
-  for (int32_t c = 1; c < keep_k; ++c) {
-    int32_t best = -1;
-    float best_v = -1.0f;
-    for (int32_t i = 1; i < seq; ++i) {
-      if (!keep[i] && tok_imp[i] > best_v) {
-        best_v = tok_imp[i];
-        best = i;
-      }
-    }
-    if (best >= 0) keep[best] = 1;
-  }
-  int32_t dst = 0;
-  for (int32_t i = 0; i < seq; ++i) {
-    if (keep[i]) {
-      if (dst != i) {
-        __builtin_memcpy(h + (size_t)dst * dim, h + (size_t)i * dim, (size_t)dim * 4);
-      }
-      dst++;
-    }
-  }
-  return dst;
-}
-
-__attribute__((export_name("classify_finbert_w7")))
-void classify_finbert_w7(
-    int32_t const *__restrict__ token_ids,
-    int32_t seq_len,
-    int32_t n_layers_run,
-    int32_t prune1_layer, int32_t prune1_keep,
-    int32_t prune2_layer, int32_t prune2_keep,
-    int32_t const *__restrict__ cfg,
-    float ln_eps,
-    int32_t const *__restrict__ ws,
-    int32_t const *__restrict__ layers) {
-  int32_t dim = cfg[1], hidden = cfg[2], nh = cfg[3], hd = cfg[4], n_classes = cfg[7];
-  int32_t m4_d = dim >> 2, m4_h = hidden >> 2, m4_qkv = (3 * dim) >> 2, m4_kv = (2 * dim) >> 2;
-  float inv_d = 1.0f / (float)dim;
-  float inv_sd = 1.0f / sqrtf((float)hd);
-
-  int8_t const *we_q = (int8_t const *)(uintptr_t)ws[0];
-  float const *we_s = (float const *)(uintptr_t)ws[1];
-  float const *pos_emb = (float const *)(uintptr_t)ws[2];
-  float const *tok_type0 = (float const *)(uintptr_t)ws[3];
-  float const *eln_w = (float const *)(uintptr_t)ws[4];
-  float const *eln_b = (float const *)(uintptr_t)ws[5];
-  float *h_a = (float *)(uintptr_t)ws[6];
-  float *h_b = (float *)(uintptr_t)ws[7];
-  float *qkv = (float *)(uintptr_t)ws[8];
-  float *attn_ctx = (float *)(uintptr_t)ws[9];
-  float *proj_out = (float *)(uintptr_t)ws[10];
-  float *inter = (float *)(uintptr_t)ws[11];
-  int8_t *xq = (int8_t *)(uintptr_t)ws[12];
-  float *xs = (float *)(uintptr_t)ws[13];
-  int32_t *xsum = (int32_t *)(uintptr_t)ws[14];
-  float *tmp_f = (float *)(uintptr_t)ws[15];
-  float *tok_imp = (float *)(uintptr_t)ws[16];
-  uint8_t const *pool_wu7 = (uint8_t const *)(uintptr_t)ws[17];
-  float const *pool_ws = (float const *)(uintptr_t)ws[18];
-  float const *pool_b = (float const *)(uintptr_t)ws[19];
-  float const *cls_w = (float const *)(uintptr_t)ws[20];
-  float const *cls_b = (float const *)(uintptr_t)ws[21];
-  float *pool_pre = (float *)(uintptr_t)ws[22];
-  float *pooled_scr = (float *)(uintptr_t)ws[23];
-  float *cls_scr = (float *)(uintptr_t)ws[24];
-  float *logits_out = (float *)(uintptr_t)ws[25];
-  float *probs_out = (float *)(uintptr_t)ws[26];
-
-  float *max_l = cls_scr;
-  float *exps = cls_scr + 4;
-  float *inv_s_cls = cls_scr + 16;
-
-  // 1. Embeddings + Embedding LayerNorm + per-token int8 quant
-  for (int32_t p = 0; p < seq_len; ++p) {
-    int32_t tid = token_ids[p];
-    float sc = we_s[tid];
-    int8_t const *wr = we_q + (size_t)tid * dim;
-    float const *pr = pos_emb + (size_t)p * dim;
-    float *dst = h_b + (size_t)p * dim;
-    for (int32_t i = 0; i < dim; ++i) dst[i] = (float)wr[i] * sc + pr[i] + tok_type0[i];
-    tp_layernorm_quant_row(
-        dim, dst, NULL, eln_w, eln_b, inv_d, ln_eps,
-        h_a + (size_t)p * dim, xq + (size_t)p * dim, &xs[p], &xsum[p]);
-  }
-
-  int32_t cur_seq = seq_len;
-  for (int32_t li = 0; li < n_layers_run; ++li) {
-    int32_t const *L = layers + li * 16;
-    if (li == n_layers_run - 1) {
-      // Exact [CLS]-only final layer (Pass #1 ISL-verified)
-      float *q0 = proj_out;
-      float *kv_buf = qkv;
-      size_t q_bytes = (size_t)dim * dim;
-      tp_w7_gemm_4x2(
-          m4_d, dim, 1, (uint8_t const *)(uintptr_t)L[0],
-          (float const *)(uintptr_t)L[1], (float const *)(uintptr_t)L[2],
-          xq, xs, xsum, q0);
-      tp_w7_gemm_4x2(
-          m4_kv, dim, cur_seq, ((uint8_t const *)(uintptr_t)L[0]) + q_bytes,
-          ((float const *)(uintptr_t)L[1]) + dim, ((float const *)(uintptr_t)L[2]) + dim,
-          xq, xs, xsum, kv_buf);
-      cls_only_mha(hd, nh, cur_seq, q0, kv_buf, inv_sd, attn_ctx);
-      tp_quant_row_i8(dim, attn_ctx, xq, &xs[0], &xsum[0]);
-      tp_w7_gemm_4x2(
-          m4_d, dim, 1, (uint8_t const *)(uintptr_t)L[3],
-          (float const *)(uintptr_t)L[4], (float const *)(uintptr_t)L[5],
-          xq, xs, xsum, proj_out);
-      tp_layernorm_quant_row(
-          dim, h_a, proj_out, (float const *)(uintptr_t)L[6], (float const *)(uintptr_t)L[7],
-          inv_d, ln_eps, h_b, xq, &xs[0], &xsum[0]);
-      tp_w7_gemm_4x2(
-          m4_h, dim, 1, (uint8_t const *)(uintptr_t)L[8],
-          (float const *)(uintptr_t)L[9], (float const *)(uintptr_t)L[10],
-          xq, xs, xsum, inter);
-      tp_gelu_quant_row(hidden, inter, tmp_f, xq, &xs[0], &xsum[0]);
-      tp_w7_gemm_4x2(
-          m4_d, hidden, 1, (uint8_t const *)(uintptr_t)L[11],
-          (float const *)(uintptr_t)L[12], (float const *)(uintptr_t)L[13],
-          xq, xs, xsum, proj_out);
-      tp_layernorm_quant_row(
-          dim, h_b, proj_out, (float const *)(uintptr_t)L[14], (float const *)(uintptr_t)L[15],
-          inv_d, ln_eps, h_a, xq, &xs[0], &xsum[0]);
-      break;
-    }
-
-    int32_t do_prune = (li == prune1_layer && prune1_keep > 0 && cur_seq > prune1_keep)
-                    || (li == prune2_layer && prune2_keep > 0 && cur_seq > prune2_keep);
-    tp_w7_gemm_4x2(
-        m4_qkv, dim, cur_seq, (uint8_t const *)(uintptr_t)L[0],
-        (float const *)(uintptr_t)L[1], (float const *)(uintptr_t)L[2],
-        xq, xs, xsum, qkv);
-    tp_mha_with_importance(hd, nh, cur_seq, qkv, inv_sd, attn_ctx, do_prune ? tok_imp : NULL);
-    for (int32_t p = 0; p < cur_seq; ++p) {
-      tp_quant_row_i8(dim, attn_ctx + (size_t)p * dim, xq + (size_t)p * dim, &xs[p], &xsum[p]);
-    }
-    tp_w7_gemm_4x2(
-        m4_d, dim, cur_seq, (uint8_t const *)(uintptr_t)L[3],
-        (float const *)(uintptr_t)L[4], (float const *)(uintptr_t)L[5],
-        xq, xs, xsum, proj_out);
-    for (int32_t p = 0; p < cur_seq; ++p) {
-      tp_layernorm_quant_row(
-          dim, h_a + (size_t)p * dim, proj_out + (size_t)p * dim,
-          (float const *)(uintptr_t)L[6], (float const *)(uintptr_t)L[7],
-          inv_d, ln_eps, h_b + (size_t)p * dim, xq + (size_t)p * dim, &xs[p], &xsum[p]);
-    }
-    tp_w7_gemm_4x2(
-        m4_h, dim, cur_seq, (uint8_t const *)(uintptr_t)L[8],
-        (float const *)(uintptr_t)L[9], (float const *)(uintptr_t)L[10],
-        xq, xs, xsum, inter);
-    for (int32_t p = 0; p < cur_seq; ++p) {
-      tp_gelu_quant_row(
-          hidden, inter + (size_t)p * hidden, tmp_f,
-          xq + (size_t)p * hidden, &xs[p], &xsum[p]);
-    }
-    tp_w7_gemm_4x2(
-        m4_d, hidden, cur_seq, (uint8_t const *)(uintptr_t)L[11],
-        (float const *)(uintptr_t)L[12], (float const *)(uintptr_t)L[13],
-        xq, xs, xsum, proj_out);
-    if (do_prune) {
-      for (int32_t p = 0; p < cur_seq; ++p) {
-        tp_layernorm_quant_row(
-            dim, h_b + (size_t)p * dim, proj_out + (size_t)p * dim,
-            (float const *)(uintptr_t)L[14], (float const *)(uintptr_t)L[15],
-            inv_d, ln_eps, h_a + (size_t)p * dim, NULL, NULL, NULL);
-      }
-      int32_t target_k = (li == prune1_layer) ? prune1_keep : prune2_keep;
-      cur_seq = tp_prune_tokens(cur_seq, dim, target_k, tok_imp, h_a);
-      for (int32_t p = 0; p < cur_seq; ++p) {
-        tp_quant_row_i8(dim, h_a + (size_t)p * dim, xq + (size_t)p * dim, &xs[p], &xsum[p]);
-      }
-    } else {
-      for (int32_t p = 0; p < cur_seq; ++p) {
-        tp_layernorm_quant_row(
-            dim, h_b + (size_t)p * dim, proj_out + (size_t)p * dim,
-            (float const *)(uintptr_t)L[14], (float const *)(uintptr_t)L[15],
-            inv_d, ln_eps, h_a + (size_t)p * dim, xq + (size_t)p * dim, &xs[p], &xsum[p]);
-      }
-    }
-  }
-
-  // 3. Pooler (W7A8) + formally verified Loopty pooler_tanh_classifier
-  tp_w7_gemm_4x2(m4_d, dim, 1, pool_wu7, pool_ws, pool_b, xq, xs, xsum, pool_pre);
-  pooler_tanh_classifier(
-      dim, n_classes, pool_pre, cls_w, cls_b,
-      logits_out, probs_out, pooled_scr, max_l, exps, inv_s_cls);
-}
-"""
-
-
-def build_schedules() -> list[Schedule]:
-    """Build checked WebAssembly schedules for the exported Loopty kernels."""
+def _scheduled_kernels() -> dict[str, Any]:
+    """Return checked target='wasm' schedules for attention & classifier kernels."""
+    km = mha_with_importance_2d
+    s_mha = (
+        Schedule(km, target="wasm")
+        .fuse(km.h[0], km.h[1], km.h[2], km.h[3], km.h[4], km.h[5])
+        .fuse(km.i[0], km.i[1], km.i[2], km.i[3], km.i[4], km.i[5])
+        .contract(km.scores, lambda h, i, j: j)
+        .contract(km.m_buf, lambda h, i: 0)
+        .contract(km.probs, lambda h, i, j: j)
+        .contract(km.inv_l, lambda h, i: 0)
+        .vectorize(km.probs.j)
+    )
     kc = cls_only_mha
     s_cls_mha = (
         Schedule(kc, target="wasm")
@@ -697,22 +541,532 @@ def build_schedules() -> list[Schedule]:
         .contract(kc.p, lambda h, j: j)
         .contract(kc.l_buf, lambda h: 0)
         .vectorize(kc.p.j)
-        .vectorize(kc.e[2])
     )
     kp = pooler_tanh_classifier
     s_pool = Schedule(kp, target="wasm").vectorize(kp.pooled.e)
-    return [s_cls_mha, s_pool]
+    return {
+        "mha": s_mha,
+        "cls_mha": s_cls_mha,
+        "pool": s_pool,
+    }
 
 
-def build_wasm_module() -> WasmModule:
-    """Compile the standalone ~6 KiB gz Relaxed-SIMD Wasm classifier."""
-    return compile_wasm_module(
-        build_schedules(),
+def _encoder_layer_stages(
+    *,
+    prefix: str,
+    layer_expr: str,
+    h_buf: str,
+    xq_d: str,
+    xs: str,
+    xsum: str,
+    qkv_buf: str,
+    ctx_buf: str,
+    proj_buf: str,
+    mid_buf: str,
+    inter_buf: str,
+    xq_h: str,
+    tok_imp_buf: str,
+    s_mha: Schedule,
+) -> list[Stage]:
+    """One full Transformer encoder layer (W7A8 QKV -> MHA -> O -> LN -> FFN -> LN)."""
+    qkv_u7_stride = M4_QKV * NK_DIM * 4 * 16
+    qkv_s_stride = M4_QKV * 4
+    wo_u7_stride = M4_DIM * NK_DIM * 4 * 16
+    wo_s_stride = M4_DIM * 4
+    fc1_u7_stride = M4_HIDDEN * NK_DIM * 4 * 16
+    fc1_s_stride = M4_HIDDEN * 4
+    fc2_u7_stride = M4_DIM * NK_HIDDEN * 4 * 16
+    fc2_s_stride = M4_DIM * 4
+
+    return [
+        Stage(
+            w7a8_gemm_2d,
+            args={
+                "w_u7": SliceRef("qkv_u7", f"({layer_expr}) * {qkv_u7_stride}"),
+                "w_scale": SliceRef("qkv_s", f"({layer_expr}) * {qkv_s_stride}"),
+                "bias": SliceRef("qkv_b", f"({layer_expr}) * {qkv_s_stride}"),
+                "x_q": xq_d,
+                "x_scale": xs,
+                "x_sum": xsum,
+                "out": qkv_buf,
+            },
+            name=f"{prefix}_qkv",
+        ),
+        Stage(
+            s_mha,
+            args={
+                "qkv": qkv_buf,
+                "inv_sqrt_d": INV_SQRT_HD,
+                "out": ctx_buf,
+                "tok_imp": tok_imp_buf,
+            },
+            name=f"{prefix}_mha",
+        ),
+        Stage(
+            quant_row_i8,
+            args={"x": ctx_buf, "x_q": xq_d, "x_scale": xs, "x_sum": xsum},
+            name=f"{prefix}_q_ctx",
+        ),
+        Stage(
+            w7a8_gemm_2d,
+            args={
+                "w_u7": SliceRef("wo_u7", f"({layer_expr}) * {wo_u7_stride}"),
+                "w_scale": SliceRef("wo_s", f"({layer_expr}) * {wo_s_stride}"),
+                "bias": SliceRef("wo_b", f"({layer_expr}) * {wo_s_stride}"),
+                "x_q": xq_d,
+                "x_scale": xs,
+                "x_sum": xsum,
+                "out": proj_buf,
+            },
+            name=f"{prefix}_wo",
+        ),
+        Stage(
+            residual_layernorm_quant_row,
+            args={
+                "x": h_buf,
+                "residual": proj_buf,
+                "weight": SliceRef("ln1_w", f"({layer_expr}) * {DIM}"),
+                "bias": SliceRef("ln1_b", f"({layer_expr}) * {DIM}"),
+                "inv_d": INV_DIM,
+                "eps": LN_EPS,
+                "y_out": mid_buf,
+                "x_q": xq_d,
+                "x_scale": xs,
+                "x_sum": xsum,
+            },
+            name=f"{prefix}_ln1",
+        ),
+        Stage(
+            w7a8_gemm_2d,
+            args={
+                "w_u7": SliceRef("fc1_u7", f"({layer_expr}) * {fc1_u7_stride}"),
+                "w_scale": SliceRef("fc1_s", f"({layer_expr}) * {fc1_s_stride}"),
+                "bias": SliceRef("fc1_b", f"({layer_expr}) * {fc1_s_stride}"),
+                "x_q": xq_d,
+                "x_scale": xs,
+                "x_sum": xsum,
+                "out": inter_buf,
+            },
+            name=f"{prefix}_fc1",
+        ),
+        Stage(
+            gelu_quant_row,
+            args={"x": inter_buf, "x_q": xq_h, "x_scale": xs, "x_sum": xsum},
+            name=f"{prefix}_gelu",
+        ),
+        Stage(
+            w7a8_gemm_2d,
+            args={
+                "w_u7": SliceRef("fc2_u7", f"({layer_expr}) * {fc2_u7_stride}"),
+                "w_scale": SliceRef("fc2_s", f"({layer_expr}) * {fc2_s_stride}"),
+                "bias": SliceRef("fc2_b", f"({layer_expr}) * {fc2_s_stride}"),
+                "x_q": xq_h,
+                "x_scale": xs,
+                "x_sum": xsum,
+                "out": proj_buf,
+            },
+            name=f"{prefix}_fc2",
+        ),
+        Stage(
+            residual_layernorm_quant_row,
+            args={
+                "x": mid_buf,
+                "residual": proj_buf,
+                "weight": SliceRef("ln2_w", f"({layer_expr}) * {DIM}"),
+                "bias": SliceRef("ln2_b", f"({layer_expr}) * {DIM}"),
+                "inv_d": INV_DIM,
+                "eps": LN_EPS,
+                "y_out": h_buf,
+                "x_q": xq_d,
+                "x_scale": xs,
+                "x_sum": xsum,
+            },
+            name=f"{prefix}_ln2",
+        ),
+    ]
+
+
+def build_finbert_pipeline() -> Pipeline:
+    """Build the complete 6-layer MiniLM-L6 W7A8 FinBERT Pipeline (zero C glue)."""
+    scheds = _scheduled_kernels()
+    n_stack = N_FULL_LAYERS + N_PRUNED_LAYERS  # 5 stacked full layers (0..4)
+
+    stages: list[Any] = [
+        # 1. Embeddings + Embedding LayerNorm + per-token int8 quant [T, 384]
+        Stage(
+            embedding_lookup_i8_layernorm_quant,
+            args={
+                "token_ids": "token_ids",
+                "we_q": "we_q",
+                "we_scale": "we_s",
+                "pos_emb": "pos_emb",
+                "tok_type_emb": "tok_type0",
+                "ln_w": "eln_w",
+                "ln_b": "eln_b",
+                "inv_d": INV_DIM,
+                "eps": LN_EPS,
+                "y_out": "h_full",
+                "x_q": "xq_full",
+                "x_scale": "xs_full",
+                "x_sum": "xsum_full",
+            },
+            name="embed_ln",
+        ),
+        # 2. Layers 0..2 at full sequence length T
+        LoopStage(
+            "l0",
+            N_FULL_LAYERS,
+            _encoder_layer_stages(
+                prefix="l0",
+                layer_expr="l0",
+                h_buf="h_full",
+                xq_d="xq_full",
+                xs="xs_full",
+                xsum="xsum_full",
+                qkv_buf="qkv_full",
+                ctx_buf="ctx_full",
+                proj_buf="proj_full",
+                mid_buf="mid_full",
+                inter_buf="inter_full",
+                xq_h="xq_h_full",
+                tok_imp_buf="tok_imp_full",
+                s_mha=scheds["mha"],
+            ),
+            name="layers_full",
+        ),
+        # 3. Attention-guided token pruning after Layer 2: [T, 384] -> [K, 384]
+        Stage(
+            top_k_compact_rows,
+            args={
+                "h_in": "h_full",
+                "tok_imp": "tok_imp_full",
+                "h_out": "h_pruned",
+            },
+            name="prune_l2",
+        ),
+        Stage(
+            quant_row_i8,
+            args={
+                "x": "h_pruned",
+                "x_q": "xq_p",
+                "x_scale": "xs_p",
+                "x_sum": "xsum_p",
+            },
+            name="quant_pruned",
+        ),
+        # 4. Layers 3..4 at compacted sequence length K = min(T, 14)
+        LoopStage(
+            "l1",
+            N_PRUNED_LAYERS,
+            _encoder_layer_stages(
+                prefix="l1",
+                layer_expr=f"l1 + {N_FULL_LAYERS}",
+                h_buf="h_pruned",
+                xq_d="xq_p",
+                xs="xs_p",
+                xsum="xsum_p",
+                qkv_buf="qkv_p",
+                ctx_buf="ctx_p",
+                proj_buf="proj_p",
+                mid_buf="mid_p",
+                inter_buf="inter_p",
+                xq_h="xq_h_p",
+                tok_imp_buf="tok_imp_p",
+                s_mha=scheds["mha"],
+            ),
+            name="layers_pruned",
+        ),
+        # 5. Layer 5: Exact [CLS]-only final encoder layer (0.000000 accuracy loss)
+        Stage(
+            take_cls_row,
+            args={"h_in": "h_pruned", "h_cls": "h_cls"},
+            name="l5_take_cls",
+        ),
+        Stage(
+            quant_row_i8,
+            args={
+                "x": "h_cls",
+                "x_q": "xq_cls",
+                "x_scale": "xs_cls",
+                "x_sum": "xsum_cls",
+            },
+            name="l5_quant_cls",
+        ),
+        Stage(
+            w7a8_gemm_2d,
+            args={
+                "w_u7": "l5_q_u7",
+                "w_scale": "l5_q_s",
+                "bias": "l5_q_b",
+                "x_q": "xq_cls",
+                "x_scale": "xs_cls",
+                "x_sum": "xsum_cls",
+                "out": "l5_q0",
+            },
+            name="l5_q",
+        ),
+        Stage(
+            w7a8_gemm_2d,
+            args={
+                "w_u7": "l5_kv_u7",
+                "w_scale": "l5_kv_s",
+                "bias": "l5_kv_b",
+                "x_q": "xq_p",
+                "x_scale": "xs_p",
+                "x_sum": "xsum_p",
+                "out": "l5_kv",
+            },
+            name="l5_kv",
+        ),
+        Stage(
+            scheds["cls_mha"],
+            args={
+                "q0": "l5_q0",
+                "kv": "l5_kv",
+                "inv_sqrt_d": INV_SQRT_HD,
+                "out0": "l5_ctx",
+            },
+            name="l5_cls_mha",
+        ),
+        Stage(
+            quant_row_i8,
+            args={
+                "x": "l5_ctx",
+                "x_q": "xq_cls",
+                "x_scale": "xs_cls",
+                "x_sum": "xsum_cls",
+            },
+            name="l5_q_ctx",
+        ),
+        Stage(
+            w7a8_gemm_2d,
+            args={
+                "w_u7": "l5_wo_u7",
+                "w_scale": "l5_wo_s",
+                "bias": "l5_wo_b",
+                "x_q": "xq_cls",
+                "x_scale": "xs_cls",
+                "x_sum": "xsum_cls",
+                "out": "l5_proj",
+            },
+            name="l5_wo",
+        ),
+        Stage(
+            residual_layernorm_quant_row,
+            args={
+                "x": "h_cls",
+                "residual": "l5_proj",
+                "weight": "l5_ln1_w",
+                "bias": "l5_ln1_b",
+                "inv_d": INV_DIM,
+                "eps": LN_EPS,
+                "y_out": "l5_mid",
+                "x_q": "xq_cls",
+                "x_scale": "xs_cls",
+                "x_sum": "xsum_cls",
+            },
+            name="l5_ln1",
+        ),
+        Stage(
+            w7a8_gemm_2d,
+            args={
+                "w_u7": "l5_fc1_u7",
+                "w_scale": "l5_fc1_s",
+                "bias": "l5_fc1_b",
+                "x_q": "xq_cls",
+                "x_scale": "xs_cls",
+                "x_sum": "xsum_cls",
+                "out": "l5_inter",
+            },
+            name="l5_fc1",
+        ),
+        Stage(
+            gelu_quant_row,
+            args={
+                "x": "l5_inter",
+                "x_q": "xq_h_cls",
+                "x_scale": "xs_cls",
+                "x_sum": "xsum_cls",
+            },
+            name="l5_gelu",
+        ),
+        Stage(
+            w7a8_gemm_2d,
+            args={
+                "w_u7": "l5_fc2_u7",
+                "w_scale": "l5_fc2_s",
+                "bias": "l5_fc2_b",
+                "x_q": "xq_h_cls",
+                "x_scale": "xs_cls",
+                "x_sum": "xsum_cls",
+                "out": "l5_proj",
+            },
+            name="l5_fc2",
+        ),
+        Stage(
+            residual_layernorm_quant_row,
+            args={
+                "x": "l5_mid",
+                "residual": "l5_proj",
+                "weight": "l5_ln2_w",
+                "bias": "l5_ln2_b",
+                "inv_d": INV_DIM,
+                "eps": LN_EPS,
+                "y_out": "h_cls",
+                "x_q": "xq_cls",
+                "x_scale": "xs_cls",
+                "x_sum": "xsum_cls",
+            },
+            name="l5_ln2",
+        ),
+        # 6. Pooler (W7A8) + tanh + 3-class sentiment head + softmax
+        Stage(
+            w7a8_gemm_2d,
+            args={
+                "w_u7": "pool_u7",
+                "w_scale": "pool_s",
+                "bias": "pool_b",
+                "x_q": "xq_cls",
+                "x_scale": "xs_cls",
+                "x_sum": "xsum_cls",
+                "out": "pool_pre",
+            },
+            name="pooler_dense",
+        ),
+        Stage(
+            scheds["pool"],
+            args={
+                "pool_pre": "pool_pre",
+                "cls_w": "cls_w",
+                "cls_b": "cls_b",
+                "logits": "logits",
+                "probs": "probs",
+            },
+            name="classifier_head",
+        ),
+    ]
+
+    weight_specs: dict[str, BufferSpec] = {
+        "we_q": BufferSpec("we_q", shape=(VOCAB_SIZE, DIM), dtype=np.int8),
+        "we_s": BufferSpec("we_s", shape=(VOCAB_SIZE,), dtype=np.float32),
+        "pos_emb": BufferSpec("pos_emb", shape=("T", DIM), dtype=np.float32),
+        "tok_type0": BufferSpec("tok_type0", shape=(DIM,), dtype=np.float32),
+        "eln_w": BufferSpec("eln_w", shape=(DIM,), dtype=np.float32),
+        "eln_b": BufferSpec("eln_b", shape=(DIM,), dtype=np.float32),
+        # Stacked layers 0..4
+        "qkv_u7": BufferSpec("qkv_u7", shape=(n_stack, M4_QKV, NK_DIM, 4, 16), dtype=np.uint8),
+        "qkv_s": BufferSpec("qkv_s", shape=(n_stack, M4_QKV, 4), dtype=np.float32),
+        "qkv_b": BufferSpec("qkv_b", shape=(n_stack, M4_QKV, 4), dtype=np.float32),
+        "wo_u7": BufferSpec("wo_u7", shape=(n_stack, M4_DIM, NK_DIM, 4, 16), dtype=np.uint8),
+        "wo_s": BufferSpec("wo_s", shape=(n_stack, M4_DIM, 4), dtype=np.float32),
+        "wo_b": BufferSpec("wo_b", shape=(n_stack, M4_DIM, 4), dtype=np.float32),
+        "ln1_w": BufferSpec("ln1_w", shape=(n_stack, DIM), dtype=np.float32),
+        "ln1_b": BufferSpec("ln1_b", shape=(n_stack, DIM), dtype=np.float32),
+        "fc1_u7": BufferSpec("fc1_u7", shape=(n_stack, M4_HIDDEN, NK_DIM, 4, 16), dtype=np.uint8),
+        "fc1_s": BufferSpec("fc1_s", shape=(n_stack, M4_HIDDEN, 4), dtype=np.float32),
+        "fc1_b": BufferSpec("fc1_b", shape=(n_stack, M4_HIDDEN, 4), dtype=np.float32),
+        "fc2_u7": BufferSpec("fc2_u7", shape=(n_stack, M4_DIM, NK_HIDDEN, 4, 16), dtype=np.uint8),
+        "fc2_s": BufferSpec("fc2_s", shape=(n_stack, M4_DIM, 4), dtype=np.float32),
+        "fc2_b": BufferSpec("fc2_b", shape=(n_stack, M4_DIM, 4), dtype=np.float32),
+        "ln2_w": BufferSpec("ln2_w", shape=(n_stack, DIM), dtype=np.float32),
+        "ln2_b": BufferSpec("ln2_b", shape=(n_stack, DIM), dtype=np.float32),
+        # Final [CLS]-only layer 5
+        "l5_q_u7": BufferSpec("l5_q_u7", shape=(M4_DIM, NK_DIM, 4, 16), dtype=np.uint8),
+        "l5_q_s": BufferSpec("l5_q_s", shape=(M4_DIM, 4), dtype=np.float32),
+        "l5_q_b": BufferSpec("l5_q_b", shape=(M4_DIM, 4), dtype=np.float32),
+        "l5_kv_u7": BufferSpec("l5_kv_u7", shape=(M4_KV, NK_DIM, 4, 16), dtype=np.uint8),
+        "l5_kv_s": BufferSpec("l5_kv_s", shape=(M4_KV, 4), dtype=np.float32),
+        "l5_kv_b": BufferSpec("l5_kv_b", shape=(M4_KV, 4), dtype=np.float32),
+        "l5_wo_u7": BufferSpec("l5_wo_u7", shape=(M4_DIM, NK_DIM, 4, 16), dtype=np.uint8),
+        "l5_wo_s": BufferSpec("l5_wo_s", shape=(M4_DIM, 4), dtype=np.float32),
+        "l5_wo_b": BufferSpec("l5_wo_b", shape=(M4_DIM, 4), dtype=np.float32),
+        "l5_ln1_w": BufferSpec("l5_ln1_w", shape=(DIM,), dtype=np.float32),
+        "l5_ln1_b": BufferSpec("l5_ln1_b", shape=(DIM,), dtype=np.float32),
+        "l5_fc1_u7": BufferSpec("l5_fc1_u7", shape=(M4_HIDDEN, NK_DIM, 4, 16), dtype=np.uint8),
+        "l5_fc1_s": BufferSpec("l5_fc1_s", shape=(M4_HIDDEN, 4), dtype=np.float32),
+        "l5_fc1_b": BufferSpec("l5_fc1_b", shape=(M4_HIDDEN, 4), dtype=np.float32),
+        "l5_fc2_u7": BufferSpec("l5_fc2_u7", shape=(M4_DIM, NK_HIDDEN, 4, 16), dtype=np.uint8),
+        "l5_fc2_s": BufferSpec("l5_fc2_s", shape=(M4_DIM, 4), dtype=np.float32),
+        "l5_fc2_b": BufferSpec("l5_fc2_b", shape=(M4_DIM, 4), dtype=np.float32),
+        "l5_ln2_w": BufferSpec("l5_ln2_w", shape=(DIM,), dtype=np.float32),
+        "l5_ln2_b": BufferSpec("l5_ln2_b", shape=(DIM,), dtype=np.float32),
+        # Pooler + classifier
+        "pool_u7": BufferSpec("pool_u7", shape=(M4_DIM, NK_DIM, 4, 16), dtype=np.uint8),
+        "pool_s": BufferSpec("pool_s", shape=(M4_DIM, 4), dtype=np.float32),
+        "pool_b": BufferSpec("pool_b", shape=(M4_DIM, 4), dtype=np.float32),
+        "cls_w": BufferSpec("cls_w", shape=(N_CLASSES, DIM), dtype=np.float32),
+        "cls_b": BufferSpec("cls_b", shape=(N_CLASSES,), dtype=np.float32),
+    }
+
+    inputs: dict[str, BufferSpec] = {
+        "token_ids": BufferSpec("token_ids", shape=("T",), dtype=np.int64),
+        **weight_specs,
+    }
+    outputs: dict[str, BufferSpec] = {
+        "logits": BufferSpec("logits", shape=(N_CLASSES,), dtype=np.float32),
+        "probs": BufferSpec("probs", shape=(N_CLASSES,), dtype=np.float32),
+    }
+
+    # Explicit shapes only for W7A8 GEMM output buffers (whose kernel extent is 4*m4);
+    # all other ~25 internal arena buffers are auto-inferred by Pipeline.
+    gemm_out_buffers: dict[str, BufferSpec] = {
+        "qkv_full": BufferSpec("qkv_full", shape=("T", 3 * DIM), dtype=np.float32),
+        "proj_full": BufferSpec("proj_full", shape=("T", DIM), dtype=np.float32),
+        "inter_full": BufferSpec("inter_full", shape=("T", HIDDEN), dtype=np.float32),
+        "qkv_p": BufferSpec("qkv_p", shape=("keep_k", 3 * DIM), dtype=np.float32),
+        "proj_p": BufferSpec("proj_p", shape=("keep_k", DIM), dtype=np.float32),
+        "inter_p": BufferSpec("inter_p", shape=("keep_k", HIDDEN), dtype=np.float32),
+        "l5_q0": BufferSpec("l5_q0", shape=(1, DIM), dtype=np.float32),
+        "l5_kv": BufferSpec("l5_kv", shape=("keep_k", 2 * DIM), dtype=np.float32),
+        "l5_proj": BufferSpec("l5_proj", shape=(1, DIM), dtype=np.float32),
+        "l5_inter": BufferSpec("l5_inter", shape=(1, HIDDEN), dtype=np.float32),
+        "pool_pre": BufferSpec("pool_pre", shape=(1, DIM), dtype=np.float32),
+    }
+
+    return Pipeline(
+        "tapepulse_finbert_l6_w7",
+        stages,
+        inputs=inputs,
+        outputs=outputs,
+        buffers=gemm_out_buffers,
+        alignment=16,
+        size_hints={
+            "T": MAX_TOKENS,
+            "keep_k": DEFAULT_KEEP_K,
+            "vocab": VOCAB_SIZE,
+            "d": DIM,
+            "k": HIDDEN,
+            "nh": N_HEADS,
+            "hd": HEAD_DIM,
+            "nc": N_CLASSES,
+        },
+    )
+
+
+def build_wasm_module() -> WasmPipelineModule:
+    """Compile the 100% Loopty-generated freestanding Wasm Relaxed-SIMD module."""
+    pipe = build_finbert_pipeline()
+    weight_names = tuple(k for k in pipe.inputs if k != "token_ids")
+    return pipe.compile_wasm(
+        entry_name="classify_finbert_w7",
+        shape_hints={
+            "T": MAX_TOKENS,
+            "keep_k": DEFAULT_KEEP_K,
+            "vocab": VOCAB_SIZE,
+            "d": DIM,
+            "k": HIDDEN,
+            "nh": N_HEADS,
+            "hd": HEAD_DIM,
+            "nc": N_CLASSES,
+        },
+        alignment=16,
+        weights=weight_names,
+        weight_table_arg=True,
+        deduplicate_layers=True,
         simd128=True,
         relaxed_simd=True,
         relaxed_dot_mode="i16x8",
         fast_math=True,
-        entry_glue=W7A8_ENTRY_GLUE,
     )
 
 

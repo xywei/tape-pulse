@@ -22,7 +22,7 @@ SAMPLE_HEADLINES = [
 
 def http_json(url: str, *, payload: dict | None = None) -> tuple[int, dict, float]:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "application/json", "User-Agent": "TapePulseBench/1.0"}
     if data is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data else "GET")
@@ -39,7 +39,8 @@ def main() -> None:
     base = args.url.rstrip("/")
 
     # 1. Verify UI HTML
-    with urllib.request.urlopen(f"{base}/", timeout=20) as resp:
+    req_ui = urllib.request.Request(f"{base}/", headers={"User-Agent": "TapePulseBench/1.0"})
+    with urllib.request.urlopen(req_ui, timeout=20) as resp:
         html = resp.read().decode("utf-8")
         print(f"GET /              -> HTTP {resp.status} ({len(html):,} bytes)")
 

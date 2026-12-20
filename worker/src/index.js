@@ -1,9 +1,10 @@
 import finbertWasm from "./finbert_l6_w7.wasm";
+import arenaLayout from "./finbert_l6_w7.layout.json";
 
 const LABELS = ["negative", "neutral", "positive"];
-const MODEL_TAG = "distilled-minilm-l6-w7a8";
+const MODEL_TAG = "distilled-minilm-l6-w7a8-zeroglue";
 const MAX_TOKENS = 28;
-const MAX_T_BUF = 64;
+const KEEP_K = 14;
 
 const DEFAULT_FEEDS = [
   "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain",
@@ -94,73 +95,29 @@ async function initEngine(env) {
 
   const inst = new WebAssembly.Instance(finbertWasm);
   const mem = inst.exports.memory;
-  const [nLayers, dim, hidden] = meta.cfg;
-  const baseOff = 65536;
-  const need = baseOff + payload.byteLength + 2 * 1024 * 1024;
+  const align = arenaLayout.alignment || 16;
+  const alignUp = (x) => (x + align - 1) & ~(align - 1);
+  const heapBase = inst.exports.__heap_base ? Number(inst.exports.__heap_base.value) : 65536;
+  const arenaPtr = alignUp(heapBase);
+  const need = arenaPtr + arenaLayout.total_bytes + 65536;
   if (need > mem.buffer.byteLength) {
     mem.grow(Math.ceil((need - mem.buffer.byteLength) / 65536));
   }
-  new Uint8Array(mem.buffer, baseOff, payload.byteLength).set(payload);
-
-  let cur = (baseOff + payload.byteLength + 15) & ~15;
-  const alloc = (b) => {
-    cur = (cur + 15) & ~15;
-    const p = cur;
-    cur += b;
-    return p;
-  };
-
-  const cfgPtr = alloc(32);
-  new Int32Array(mem.buffer, cfgPtr, 8).set(meta.cfg);
-  const layersPtr = alloc(nLayers * 16 * 4);
-  const lView = new Int32Array(mem.buffer, layersPtr, nLayers * 16);
-  for (let li = 0; li < nLayers; li++) {
-    for (let k = 0; k < 16; k++) lView[li * 16 + k] = baseOff + meta.layers[li][k];
+  const memU8 = new Uint8Array(mem.buffer);
+  memU8.fill(0, arenaPtr, arenaPtr + arenaLayout.total_bytes);
+  for (let i = 0; i < meta.weights.length; i++) {
+    const w = meta.weights[i];
+    memU8.set(payload.subarray(w.src, w.src + w.nbytes), arenaPtr + arenaLayout.offsets[w.name]);
   }
-  const wsPtr = alloc(32 * 4);
-  const tokPtr = alloc(MAX_T_BUF * 4);
-  const logitsPtr = alloc(16);
-  const probsPtr = alloc(16);
-  const ws = new Int32Array(mem.buffer, wsPtr, 32);
-  ws[0] = baseOff + meta.we_q;
-  ws[1] = baseOff + meta.we_s;
-  ws[2] = baseOff + meta.pos_emb;
-  ws[3] = baseOff + meta.tok_type0;
-  ws[4] = baseOff + meta.eln_w;
-  ws[5] = baseOff + meta.eln_b;
-  ws[6] = alloc(MAX_T_BUF * dim * 4);
-  ws[7] = alloc(MAX_T_BUF * dim * 4);
-  ws[8] = alloc(MAX_T_BUF * 3 * dim * 4);
-  ws[9] = alloc(MAX_T_BUF * dim * 4);
-  ws[10] = alloc(MAX_T_BUF * dim * 4);
-  ws[11] = alloc(MAX_T_BUF * hidden * 4);
-  ws[12] = alloc(MAX_T_BUF * hidden);
-  ws[13] = alloc(MAX_T_BUF * 4);
-  ws[14] = alloc(MAX_T_BUF * 4);
-  ws[15] = alloc(hidden * 4);
-  ws[16] = alloc(64 * 4);
-  ws[17] = baseOff + meta.pool_wu7;
-  ws[18] = baseOff + meta.pool_ws;
-  ws[19] = baseOff + meta.pool_b;
-  ws[20] = baseOff + meta.cls_w;
-  ws[21] = baseOff + meta.cls_b;
-  ws[22] = alloc(dim * 4);
-  ws[23] = alloc(dim * 4);
-  ws[24] = alloc(64);
-  ws[25] = logitsPtr;
-  ws[26] = probsPtr;
 
   return {
     inst,
     mem,
     vocab,
-    nLayers,
-    lnEps: meta.ln_eps,
-    cfgPtr,
-    layersPtr,
-    wsPtr,
-    tokPtr,
-    probsPtr,
+    arenaPtr,
+    tokenIdsPtr: arenaPtr + arenaLayout.offsets.token_ids,
+    probsPtr: arenaPtr + arenaLayout.offsets.probs,
+    classifyFn: inst.exports[arenaLayout.entry_name || "classify_finbert_w7"],
     memMb: +(mem.buffer.byteLength / 1048576).toFixed(2),
   };
 }
@@ -178,24 +135,11 @@ function getEngine(env) {
 function scoreHeadline(eng, headline) {
   const ids = tokenizeWordPiece(headline, eng.vocab, MAX_TOKENS);
   const T = ids.length;
-  // Adaptive pruning for strict <= 10 ms Cloudflare Free Plan CPU across edge PoPs
-  const pruneLayer = T > 14 ? 2 : -1;
-  const pruneKeep = T > 14 ? 14 : 0;
+  // Adaptive L2->14 pruning compiled directly inside Loopty's zero-glue Wasm pipeline
+  const keepK = Math.min(T, KEEP_K);
 
-  new Int32Array(eng.mem.buffer, eng.tokPtr, T).set(ids);
-  eng.inst.exports.classify_finbert_w7(
-    eng.tokPtr,
-    T,
-    eng.nLayers,
-    pruneLayer,
-    pruneKeep,
-    -1,
-    0,
-    eng.cfgPtr,
-    eng.lnEps,
-    eng.wsPtr,
-    eng.layersPtr
-  );
+  new Int32Array(eng.mem.buffer, eng.tokenIdsPtr, T).set(ids);
+  eng.classifyFn(eng.arenaPtr, 0, T, keepK);
   const p = new Float32Array(eng.mem.buffer, eng.probsPtr, 3);
   const pNeg = p[0],
     pNeu = p[1],
@@ -214,7 +158,7 @@ function scoreHeadline(eng, headline) {
       negative: +pNeg.toFixed(4),
     },
     tokens: T,
-    pruned_to: pruneKeep || T,
+    pruned_to: keepK,
     model: MODEL_TAG,
   };
 }
@@ -786,7 +730,7 @@ const UI_HTML = `<!doctype html>
     </section>
 
     <footer>
-      Loopty Wasm Relaxed SIMD (6.05 KiB gz) · Distilled 6L FinBERT (86.44% FPB) · 100% Cloudflare Free Plan
+      100% Loopty Zero-Glue Wasm Relaxed SIMD (13.73 KiB gz · 0 lines C) · Distilled 6L FinBERT (86.44% FPB) · Cloudflare Free Plan
     </footer>
   </div>
 
