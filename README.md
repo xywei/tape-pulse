@@ -32,6 +32,38 @@ Cloudflare Worker (tape-pulse, Free Plan <= 10 ms CPU/req)
 | Cron triggers | `1,440` ticks / day | `1` headline scored / min = `1,440` D1 updates / day (`1.4%` of `100k` free writes/day) |
 | `POST /api/score` DB writes | `100,000` / day | **`0`** (strictly stateless in-memory Wasm) |
 
+## Comparison with Competitors & Alternatives
+
+### 1. In-Worker Wasm Inference Engines (Measured on V8 + Live Cloudflare Workers)
+
+General-purpose Wasm ML runtimes ship multi-megabyte interpreter/kernel-dispatch binaries and rely on dynamic `WebAssembly.compile` (disallowed in `workerd`) or large heap allocations that exceed Cloudflare's **3 MiB gzipped bundle**, **128 MiB isolate RAM**, and **10 ms Free CPU** ceilings. Loopty AOT-compiles only the exact model kernels needed into a freestanding **`6.05 KiB` gzipped** Relaxed-SIMD module.
+
+| Engine | Wasm Size (gzip) | Cold Start | Memory Footprint | V8 / CF Edge Speed | Fits CF Workers Free Plan? |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Loopty Wasm (TapePulse / Relaxed-SIMD)** | **`4.5–6.1 KiB`** | **`0.4–0.9 ms`** | **`23.9–30.3 MiB`** | **`8–9 ms` full 6L FinBERT (`T=28`); `1,250–1,538 tok/s` (`0.65–0.80 ms/tok`) on CF edge** | **Yes** (`0.56%` bundle, `18.7%` RAM, `<= 10 ms` CPU) |
+| **HuggingFace Candle** (Rust Wasm `+simd128`) | `301 KiB` (`~50×` larger) | `3.9 ms` | `93.2 MiB` (15M) | `500 tok/s` on CF edge (**`2.5–3.1×` slower**) | Small models only (exceeds `128 MiB` RAM on larger models) |
+| **`llama2.c`** (`runq.c` Wasm SIMD128) | `3.7 KiB` | `0.8 ms` | `28.4 MiB` (15M) | `533 tok/s` on CF edge (**`2.3–2.9×` slower**) | Decoder-only `Q8_0` (no encoder/BERT or model surgery) |
+| **`@wllama/wllama`** (`llama.cpp` Wasm) | `2.97 MiB` (`~490×` larger) | `653 ms` | `368 MiB` RSS | `98.7 tok/s` on V8 (**`4.0×` slower**) | **No** (exceeds `3 MiB` cap w/ JS, `128 MiB` RAM, dynamic compile blocked) |
+| **`onnxruntime-web` / Transformers.js** (INT8 Wasm) | `3.79 MiB` (`~627×` larger) | `487 ms` | `266 MiB` RSS | `55.6 tok/s` on V8 (**`7.1×` slower**) | **No** (exceeds `3 MiB` cap, `128 MiB` RAM, dynamic compile blocked) |
+
+*(5-engine cross-framework measurements taken on identical `Q8_0` Stories-15M weights in Node v24 V8 and live Cloudflare Workers `wrangler tail`; TapePulse measurements taken on live Cloudflare Workers Free Plan `wrangler tail` with the distilled 6-layer `MiniLM-L6` FinBERT `W7A8` model.)*
+
+### 2. Deployment Architecture Comparison (Edge Sentiment Services)
+
+| Dimension | **TapePulse (Loopty Wasm on CF Free)** | Cloudflare Workers AI | External GPU / Serverless API |
+| :--- | :--- | :--- | :--- |
+| **Free-tier cost** | **`$0`** (`100k` req/day, `5 GB` D1, `1,440` cron ticks/day) | `10k` neurons/day free, then metered | Paid GPU / per-token billing |
+| **Inference latency** | **`8–9 ms` CPU in-isolate** (zero extra network hop) | Remote inference hop (`~50–250 ms`) | Remote API / container cold start (`150 ms – 10 s`) |
+| **Custom fine-tuned weights** | **Any HuggingFace checkpoint** (`distill/` + `pack_w7a8.py`) | Limited to provider model catalog | Full control (higher ops burden) |
+| **Data privacy / egress** | **Headline never leaves the Worker** | Sent to Workers AI backend | Sent to third-party API |
+| **Binary footprint** | **`17.25 KiB` gz total Worker** (`6.05 KiB` gz Wasm) | Thin JS stub | Full Python/CUDA container (`GB`s) |
+
+### Unique Strengths
+- **Freestanding micro-binary**: `6.05 KiB` gzipped Wasm with zero runtime framework, zero allocator bloat, and static `CompiledWasm` import compatible with `workerd`'s security sandbox.
+- **`W7A8` Relaxed-SIMD (`0x113`)**: Shifted 7-bit weights (`[0, 127]`) unlock `i32x4.relaxed_dot_i8x16_i7x16_add_s` with a single `acc - 64 * sum(x_q)` correction — `2.4×–2.9×` faster than `Q4_0` at `99%+` FP32 parity.
+- **Model-surgery & ISL demand slicing**: Loopty's backward demand analysis prunes dead non-`[CLS]` tokens in the final encoder layer (`14.09%` exact FLOP cut), paired with adaptive attention-guided token pruning (`L2→14`) to keep real `T = 28` headlines under `10 ms` CPU.
+- **Zero-cost weight hosting**: `21.86 MiB` packed `W7A8` weights fit cleanly inside Cloudflare Workers Static Assets (`< 25 MiB` file cap, free without R2) and stay resident in isolate RAM (`~23.9 MiB`).
+
 ## Repository Layout
 
 - `model/` — Loopty `@kernel` definitions, 5-pass model-surgery planner (`encoder_stack`, `prune_dead_slices`, `Schedule.quantize`, `Schedule.tile_waterfall`, `Pipeline.fit_budget`), Wasm Relaxed-SIMD compiler (`build_wasm.py`), and `TPW7` weight packer (`pack_w7a8.py`).
