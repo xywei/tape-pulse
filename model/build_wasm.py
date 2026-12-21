@@ -41,9 +41,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    facts = verify_all_kernels()
+    mod = build_wasm_module()
+    assert mod.verify_layout() is True, "Static Wasm arena layout failed verification"
+
+    facts = verify_all_kernels(mod)
     print(
-        f"Verified {len(facts)} Loopty @kernels under IslOracle: "
+        f"Verified {len(facts) - 1} unique lowered Wasm schedules + ISL demand slice under IslOracle: "
         f"{sum(facts.values())} obligations, 0 REFUTED."
     )
 
@@ -51,9 +54,6 @@ def main() -> None:
         plan = run_model_surgery_plan()
         print("Loopty 5-Pass Model-Surgery Report:")
         print(json.dumps(plan, indent=2))
-
-    mod = build_wasm_module()
-    assert mod.verify_layout() is True, "Static Wasm arena layout failed verification"
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(mod.wasm_bytes)

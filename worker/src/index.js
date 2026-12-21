@@ -2,7 +2,7 @@ import finbertWasm from "./finbert_l6_w7.wasm";
 import arenaLayout from "./finbert_l6_w7.layout.json";
 
 const LABELS = ["negative", "neutral", "positive"];
-const MODEL_TAG = "distilled-minilm-l6-w7a8-zeroglue";
+const MODEL_TAG = "distilled-minilm-l6-w7a8-idiomatic";
 const MAX_TOKENS = 28;
 const KEEP_K = 14;
 
@@ -730,7 +730,7 @@ const UI_HTML = `<!doctype html>
     </section>
 
     <footer>
-      100% Loopty Zero-Glue Wasm Relaxed SIMD (13.73 KiB gz · 0 lines C) · Distilled 6L FinBERT (86.44% FPB) · Cloudflare Free Plan
+      100% Idiomatic Loopty Wasm Relaxed SIMD (11.49 KiB gz · 0 custom kernels · 0 lines C) · Distilled 6L FinBERT (86.44% FPB) · Cloudflare Free Plan
     </footer>
   </div>
 

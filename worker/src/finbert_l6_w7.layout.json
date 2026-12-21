@@ -1,52 +1,39 @@
 {
-  "total_bytes": 23521360,
+  "total_bytes": 23618800,
   "alignment": 16,
   "scratch_base_offset": 22865152,
-  "scratch_bytes": 656208,
-  "naive_scratch_bytes": 1394688,
+  "scratch_bytes": 753648,
+  "naive_scratch_bytes": 2106688,
   "offsets": {
     "token_ids": 0,
-    "we_q": 224,
-    "we_s": 11720672,
+    "emb_w_q": 224,
+    "emb_w_s": 11720672,
     "pos_emb": 11842768,
-    "tok_type0": 11885776,
-    "eln_w": 11887312,
-    "eln_b": 11888848,
-    "qkv_u7": 11890384,
-    "qkv_s": 14102224,
-    "qkv_b": 14125264,
-    "wo_u7": 14148304,
-    "wo_s": 14885584,
-    "wo_b": 14893264,
-    "ln1_w": 14900944,
-    "ln1_b": 14908624,
-    "fc1_u7": 14916304,
-    "fc1_s": 17865424,
-    "fc1_b": 17896144,
-    "fc2_u7": 17926864,
-    "fc2_s": 20875984,
-    "fc2_b": 20883664,
-    "ln2_w": 20891344,
-    "ln2_b": 20899024,
-    "l5_q_u7": 20906704,
-    "l5_q_s": 21054160,
-    "l5_q_b": 21055696,
-    "l5_kv_u7": 21057232,
-    "l5_kv_s": 21352144,
-    "l5_kv_b": 21355216,
-    "l5_wo_u7": 21358288,
-    "l5_wo_s": 21505744,
-    "l5_wo_b": 21507280,
-    "l5_ln1_w": 21508816,
-    "l5_ln1_b": 21510352,
-    "l5_fc1_u7": 21511888,
-    "l5_fc1_s": 22101712,
-    "l5_fc1_b": 22107856,
-    "l5_fc2_u7": 22114000,
-    "l5_fc2_s": 22703824,
-    "l5_fc2_b": 22705360,
-    "l5_ln2_w": 22706896,
-    "l5_ln2_b": 22708432,
+    "emb_type0": 11885776,
+    "emb_ln_g": 11887312,
+    "emb_ln_b": 11888848,
+    "wq_u7": 11890384,
+    "wq_s": 12775120,
+    "wq_b": 12784336,
+    "wk_u7": 12793552,
+    "wk_s": 13678288,
+    "wk_b": 13687504,
+    "wv_u7": 13696720,
+    "wv_s": 14581456,
+    "wv_b": 14590672,
+    "wo_u7": 14599888,
+    "wo_s": 15484624,
+    "wo_b": 15493840,
+    "ln1_g": 15503056,
+    "ln1_b": 15512272,
+    "w1_u7": 15521488,
+    "w1_s": 19060432,
+    "w1_b": 19097296,
+    "w2_u7": 19134160,
+    "w2_s": 22673104,
+    "w2_b": 22682320,
+    "ln2_g": 22691536,
+    "ln2_b": 22700752,
     "pool_u7": 22709968,
     "pool_s": 22857424,
     "pool_b": 22858960,
@@ -54,112 +41,135 @@
     "cls_b": 22865104,
     "logits": 22865120,
     "probs": 22865136,
-    "qkv_full": 22919136,
-    "proj_full": 22919136,
-    "inter_full": 23177296,
-    "qkv_p": 22929664,
-    "proj_p": 22929664,
-    "inter_p": 23037184,
-    "l5_q0": 22872608,
-    "l5_kv": 22874144,
-    "l5_proj": 22865152,
-    "l5_inter": 22872608,
-    "pool_pre": 22865152,
-    "h_full": 22865152,
-    "xq_full": 22908160,
-    "xs_full": 22918912,
-    "xsum_full": 22919024,
-    "ctx_full": 23048160,
-    "tok_imp_full": 23177184,
-    "mid_full": 23091168,
-    "xq_h_full": 23134176,
-    "h_pruned": 22908160,
-    "xq_p": 22865152,
-    "xs_p": 22870528,
-    "xsum_p": 22870592,
-    "ctx_p": 22870656,
-    "tok_imp_p": 22892160,
-    "mid_p": 22994176,
-    "xq_h_p": 23015680,
-    "h_cls": 22870656,
-    "xq_cls": 22872192,
-    "xs_cls": 22872576,
-    "xsum_cls": 22872592,
-    "l5_ctx": 22865152,
-    "l5_mid": 22866688,
-    "xq_h_cls": 22868224,
-    "__stage0_emb_tmp": 22919136,
-    "__stage0_mu": 22962144,
-    "__stage0_inv_std": 22962256,
+    "h_post": 22908160,
+    "pool_pre": 22871424,
+    "h_pre": 22865152,
+    "pre_x_q": 22908160,
+    "pre_x_s": 22918912,
+    "pre_x_sum": 22919024,
+    "pre_q_flat": 23349216,
+    "pre_k_flat": 23263200,
+    "pre_v_flat": 23392224,
+    "pre_attn_3d": 23091168,
+    "tok_imp": 23446432,
+    "pre_a_q": 23435232,
+    "pre_a_s": 23445984,
+    "pre_a_sum": 23446096,
+    "pre_o_proj": 23306208,
+    "pre_h_mid": 23220192,
+    "pre_ffn_h": 22919136,
+    "pre_ffn_q": 23177184,
+    "pre_ffn_s": 23446208,
+    "pre_ffn_sum": 23446320,
+    "pre_ffn_out": 23134176,
+    "post_x_q": 22865152,
+    "post_x_s": 22871296,
+    "post_x_sum": 22871360,
+    "post_q_flat": 23153920,
+    "post_k_flat": 23104768,
+    "post_v_flat": 23178496,
+    "post_attn_3d": 22871424,
+    "post_a_q": 22896000,
+    "post_a_s": 22902144,
+    "post_a_sum": 22902208,
+    "post_o_proj": 23129344,
+    "post_h_mid": 23080192,
+    "post_ffn_h": 22932736,
+    "post_ffn_q": 23055616,
+    "post_ffn_s": 22902272,
+    "post_ffn_sum": 22902336,
+    "post_ffn_out": 23031040,
+    "__stage0_mu": 22919136,
+    "__stage0_inv_std": 22919248,
+    "__stage0_emb_raw": 22919360,
     "__stage0_amax": 22962368,
     "__stage0_inv_s": 22962480,
-    "__stage2_scores": 23177296,
-    "__stage2_m_buf": 23214928,
-    "__stage2_probs": 23216272,
-    "__stage2_inv_l": 23253904,
-    "__stage3_amax": 22919136,
-    "__stage3_inv_s": 22919248,
-    "__stage5_res_buf": 22962144,
-    "__stage5_mu": 23005152,
-    "__stage5_inv_std": 23005264,
-    "__stage5_amax": 23005376,
-    "__stage5_inv_s": 23005488,
-    "__stage7_tmp": 23349328,
-    "__stage7_amax": 22962144,
-    "__stage7_inv_s": 22962256,
-    "__stage9_res_buf": 22962144,
-    "__stage9_mu": 23005152,
-    "__stage9_inv_std": 23005264,
-    "__stage9_amax": 23005376,
-    "__stage9_inv_s": 23005488,
-    "__stage10_keep_mask": 22929664,
-    "__stage10_dst_pos": 22929776,
-    "__stage11_amax": 22870656,
-    "__stage11_inv_s": 22870720,
-    "__stage13_scores": 22892224,
-    "__stage13_m_buf": 22901632,
-    "__stage13_probs": 23037184,
-    "__stage13_inv_l": 22902304,
-    "__stage14_amax": 22892224,
-    "__stage14_inv_s": 22892288,
-    "__stage16_res_buf": 22951168,
-    "__stage16_mu": 22892224,
-    "__stage16_inv_std": 22892288,
-    "__stage16_amax": 22892352,
-    "__stage16_inv_s": 22892416,
-    "__stage18_tmp": 23123200,
-    "__stage18_amax": 22892224,
-    "__stage18_inv_s": 22892288,
-    "__stage20_res_buf": 22951168,
-    "__stage20_mu": 22892224,
-    "__stage20_inv_std": 22892288,
-    "__stage20_amax": 22892352,
-    "__stage20_inv_s": 22892416,
-    "__stage22_amax": 22872608,
-    "__stage22_inv_s": 22872624,
-    "__stage25_s": 22866688,
-    "__stage25_m_buf": 22867360,
-    "__stage25_p": 22867408,
-    "__stage25_l_buf": 22868080,
-    "__stage26_amax": 22866688,
-    "__stage26_inv_s": 22866704,
-    "__stage28_res_buf": 22868224,
-    "__stage28_mu": 22869760,
-    "__stage28_inv_std": 22869776,
-    "__stage28_amax": 22869792,
-    "__stage28_inv_s": 22869808,
-    "__stage30_tmp": 22878752,
-    "__stage30_amax": 22869760,
-    "__stage30_inv_s": 22869776,
-    "__stage32_res_buf": 22868224,
-    "__stage32_mu": 22869760,
-    "__stage32_inv_std": 22869776,
-    "__stage32_amax": 22869792,
-    "__stage32_inv_s": 22869808,
-    "__stage34_pooled": 22866688,
-    "__stage34_max_l": 22868224,
-    "__stage34_exps": 22868240,
-    "__stage34_inv_s": 22868256
+    "__stage4_scores": 23446544,
+    "__stage4_m_buf": 23484176,
+    "__stage4_exps": 23485520,
+    "__stage4_inv_l": 23523152,
+    "__stage4_probs": 23524496,
+    "__stage5_amax": 23446544,
+    "__stage5_inv_s": 23446656,
+    "__stage7_buf": 23446544,
+    "__stage7_mu": 23489552,
+    "__stage7_inv_std": 23489664,
+    "__stage7_amax": 23489776,
+    "__stage7_inv_s": 23489888,
+    "__stage9_amax": 23446544,
+    "__stage9_inv_s": 23446656,
+    "__stage9_pre_ffn_act": 23446768,
+    "__stage11_buf": 23446544,
+    "__stage11_mu": 23489552,
+    "__stage11_inv_std": 23489664,
+    "__stage11_amax": 23489776,
+    "__stage11_inv_s": 23489888,
+    "__stage15_scores": 23446544,
+    "__stage15_m_buf": 23484176,
+    "__stage15_exps": 23485520,
+    "__stage15_inv_l": 23523152,
+    "__stage15_probs": 23524496,
+    "__stage16_amax": 23263200,
+    "__stage16_inv_s": 23263312,
+    "__stage18_buf": 23091168,
+    "__stage18_mu": 23263200,
+    "__stage18_inv_std": 23263312,
+    "__stage18_amax": 23263424,
+    "__stage18_inv_s": 23263536,
+    "__stage20_amax": 23091168,
+    "__stage20_inv_s": 23091280,
+    "__stage20_pre_ffn_act": 23263200,
+    "__stage22_buf": 22919136,
+    "__stage22_mu": 22962144,
+    "__stage22_inv_std": 22962256,
+    "__stage22_amax": 22962368,
+    "__stage22_inv_s": 22962480,
+    "__stage23_keep_mask": 22932736,
+    "__stage23_dst_pos": 22932848,
+    "__stage24_amax": 22871424,
+    "__stage24_inv_s": 22871488,
+    "__stage28_scores": 23203072,
+    "__stage28_m_buf": 22902400,
+    "__stage28_exps": 23215360,
+    "__stage28_inv_l": 22903168,
+    "__stage28_probs": 23227648,
+    "__stage29_amax": 22902400,
+    "__stage29_inv_s": 22902464,
+    "__stage31_buf": 23203072,
+    "__stage31_mu": 22902400,
+    "__stage31_inv_std": 22902464,
+    "__stage31_amax": 22902528,
+    "__stage31_inv_s": 22902592,
+    "__stage33_amax": 22902400,
+    "__stage33_inv_s": 22902464,
+    "__stage33_post_ffn_act": 23203072,
+    "__stage35_buf": 23203072,
+    "__stage35_mu": 22902400,
+    "__stage35_inv_std": 22902464,
+    "__stage35_amax": 22902528,
+    "__stage35_inv_s": 22902592,
+    "__stage39_scores": 23203072,
+    "__stage39_m_buf": 22902400,
+    "__stage39_exps": 23215360,
+    "__stage39_inv_l": 22903168,
+    "__stage39_probs": 23227648,
+    "__stage40_amax": 22902400,
+    "__stage40_inv_s": 22902464,
+    "__stage42_buf": 22871424,
+    "__stage42_mu": 22896000,
+    "__stage42_inv_std": 22896064,
+    "__stage42_amax": 22896128,
+    "__stage42_inv_s": 22896192,
+    "__stage44_amax": 22871424,
+    "__stage44_inv_s": 22871488,
+    "__stage44_post_ffn_act": 23104768,
+    "__stage46_buf": 22871424,
+    "__stage46_mu": 22896000,
+    "__stage46_inv_std": 22896064,
+    "__stage46_amax": 22896128,
+    "__stage46_inv_s": 22896192,
+    "__stage48_pooled": 22865152,
+    "__stage48_exps": 22866688
   },
   "slots": {
     "token_ids": {
@@ -173,8 +183,8 @@
       ],
       "role": "input"
     },
-    "we_q": {
-      "name": "we_q",
+    "emb_w_q": {
+      "name": "emb_w_q",
       "offset": 224,
       "nbytes": 11720448,
       "dtype": "int8",
@@ -185,8 +195,8 @@
       ],
       "role": "weight"
     },
-    "we_s": {
-      "name": "we_s",
+    "emb_w_s": {
+      "name": "emb_w_s",
       "offset": 11720672,
       "nbytes": 122088,
       "dtype": "float32",
@@ -208,8 +218,8 @@
       ],
       "role": "weight"
     },
-    "tok_type0": {
-      "name": "tok_type0",
+    "emb_type0": {
+      "name": "emb_type0",
       "offset": 11885776,
       "nbytes": 1536,
       "dtype": "float32",
@@ -219,8 +229,8 @@
       ],
       "role": "weight"
     },
-    "eln_w": {
-      "name": "eln_w",
+    "emb_ln_g": {
+      "name": "emb_ln_g",
       "offset": 11887312,
       "nbytes": 1536,
       "dtype": "float32",
@@ -230,8 +240,8 @@
       ],
       "role": "weight"
     },
-    "eln_b": {
-      "name": "eln_b",
+    "emb_ln_b": {
+      "name": "emb_ln_b",
       "offset": 11888848,
       "nbytes": 1536,
       "dtype": "float32",
@@ -241,55 +251,137 @@
       ],
       "role": "weight"
     },
-    "qkv_u7": {
-      "name": "qkv_u7",
+    "wq_u7": {
+      "name": "wq_u7",
       "offset": 11890384,
-      "nbytes": 2211840,
+      "nbytes": 884736,
       "dtype": "uint8",
       "arrayType": "Uint8Array",
       "shape": [
-        5,
-        288,
+        6,
+        96,
         24,
         4,
         16
       ],
       "role": "weight"
     },
-    "qkv_s": {
-      "name": "qkv_s",
-      "offset": 14102224,
-      "nbytes": 23040,
+    "wq_s": {
+      "name": "wq_s",
+      "offset": 12775120,
+      "nbytes": 9216,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
-        288,
+        6,
+        96,
         4
       ],
       "role": "weight"
     },
-    "qkv_b": {
-      "name": "qkv_b",
-      "offset": 14125264,
-      "nbytes": 23040,
+    "wq_b": {
+      "name": "wq_b",
+      "offset": 12784336,
+      "nbytes": 9216,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
-        288,
+        6,
+        96,
+        4
+      ],
+      "role": "weight"
+    },
+    "wk_u7": {
+      "name": "wk_u7",
+      "offset": 12793552,
+      "nbytes": 884736,
+      "dtype": "uint8",
+      "arrayType": "Uint8Array",
+      "shape": [
+        6,
+        96,
+        24,
+        4,
+        16
+      ],
+      "role": "weight"
+    },
+    "wk_s": {
+      "name": "wk_s",
+      "offset": 13678288,
+      "nbytes": 9216,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        6,
+        96,
+        4
+      ],
+      "role": "weight"
+    },
+    "wk_b": {
+      "name": "wk_b",
+      "offset": 13687504,
+      "nbytes": 9216,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        6,
+        96,
+        4
+      ],
+      "role": "weight"
+    },
+    "wv_u7": {
+      "name": "wv_u7",
+      "offset": 13696720,
+      "nbytes": 884736,
+      "dtype": "uint8",
+      "arrayType": "Uint8Array",
+      "shape": [
+        6,
+        96,
+        24,
+        4,
+        16
+      ],
+      "role": "weight"
+    },
+    "wv_s": {
+      "name": "wv_s",
+      "offset": 14581456,
+      "nbytes": 9216,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        6,
+        96,
+        4
+      ],
+      "role": "weight"
+    },
+    "wv_b": {
+      "name": "wv_b",
+      "offset": 14590672,
+      "nbytes": 9216,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        6,
+        96,
         4
       ],
       "role": "weight"
     },
     "wo_u7": {
       "name": "wo_u7",
-      "offset": 14148304,
-      "nbytes": 737280,
+      "offset": 14599888,
+      "nbytes": 884736,
       "dtype": "uint8",
       "arrayType": "Uint8Array",
       "shape": [
-        5,
+        6,
         96,
         24,
         4,
@@ -299,12 +391,12 @@
     },
     "wo_s": {
       "name": "wo_s",
-      "offset": 14885584,
-      "nbytes": 7680,
+      "offset": 15484624,
+      "nbytes": 9216,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
+        6,
         96,
         4
       ],
@@ -312,49 +404,49 @@
     },
     "wo_b": {
       "name": "wo_b",
-      "offset": 14893264,
-      "nbytes": 7680,
+      "offset": 15493840,
+      "nbytes": 9216,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
+        6,
         96,
         4
       ],
       "role": "weight"
     },
-    "ln1_w": {
-      "name": "ln1_w",
-      "offset": 14900944,
-      "nbytes": 7680,
+    "ln1_g": {
+      "name": "ln1_g",
+      "offset": 15503056,
+      "nbytes": 9216,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
+        6,
         384
       ],
       "role": "weight"
     },
     "ln1_b": {
       "name": "ln1_b",
-      "offset": 14908624,
-      "nbytes": 7680,
+      "offset": 15512272,
+      "nbytes": 9216,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
+        6,
         384
       ],
       "role": "weight"
     },
-    "fc1_u7": {
-      "name": "fc1_u7",
-      "offset": 14916304,
-      "nbytes": 2949120,
+    "w1_u7": {
+      "name": "w1_u7",
+      "offset": 15521488,
+      "nbytes": 3538944,
       "dtype": "uint8",
       "arrayType": "Uint8Array",
       "shape": [
-        5,
+        6,
         384,
         24,
         4,
@@ -362,40 +454,40 @@
       ],
       "role": "weight"
     },
-    "fc1_s": {
-      "name": "fc1_s",
-      "offset": 17865424,
-      "nbytes": 30720,
+    "w1_s": {
+      "name": "w1_s",
+      "offset": 19060432,
+      "nbytes": 36864,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
+        6,
         384,
         4
       ],
       "role": "weight"
     },
-    "fc1_b": {
-      "name": "fc1_b",
-      "offset": 17896144,
-      "nbytes": 30720,
+    "w1_b": {
+      "name": "w1_b",
+      "offset": 19097296,
+      "nbytes": 36864,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
+        6,
         384,
         4
       ],
       "role": "weight"
     },
-    "fc2_u7": {
-      "name": "fc2_u7",
-      "offset": 17926864,
-      "nbytes": 2949120,
+    "w2_u7": {
+      "name": "w2_u7",
+      "offset": 19134160,
+      "nbytes": 3538944,
       "dtype": "uint8",
       "arrayType": "Uint8Array",
       "shape": [
-        5,
+        6,
         96,
         96,
         4,
@@ -403,286 +495,52 @@
       ],
       "role": "weight"
     },
-    "fc2_s": {
-      "name": "fc2_s",
-      "offset": 20875984,
-      "nbytes": 7680,
+    "w2_s": {
+      "name": "w2_s",
+      "offset": 22673104,
+      "nbytes": 9216,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
+        6,
         96,
         4
       ],
       "role": "weight"
     },
-    "fc2_b": {
-      "name": "fc2_b",
-      "offset": 20883664,
-      "nbytes": 7680,
+    "w2_b": {
+      "name": "w2_b",
+      "offset": 22682320,
+      "nbytes": 9216,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
+        6,
         96,
         4
       ],
       "role": "weight"
     },
-    "ln2_w": {
-      "name": "ln2_w",
-      "offset": 20891344,
-      "nbytes": 7680,
+    "ln2_g": {
+      "name": "ln2_g",
+      "offset": 22691536,
+      "nbytes": 9216,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
+        6,
         384
       ],
       "role": "weight"
     },
     "ln2_b": {
       "name": "ln2_b",
-      "offset": 20899024,
-      "nbytes": 7680,
+      "offset": 22700752,
+      "nbytes": 9216,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        5,
-        384
-      ],
-      "role": "weight"
-    },
-    "l5_q_u7": {
-      "name": "l5_q_u7",
-      "offset": 20906704,
-      "nbytes": 147456,
-      "dtype": "uint8",
-      "arrayType": "Uint8Array",
-      "shape": [
-        96,
-        24,
-        4,
-        16
-      ],
-      "role": "weight"
-    },
-    "l5_q_s": {
-      "name": "l5_q_s",
-      "offset": 21054160,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        96,
-        4
-      ],
-      "role": "weight"
-    },
-    "l5_q_b": {
-      "name": "l5_q_b",
-      "offset": 21055696,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        96,
-        4
-      ],
-      "role": "weight"
-    },
-    "l5_kv_u7": {
-      "name": "l5_kv_u7",
-      "offset": 21057232,
-      "nbytes": 294912,
-      "dtype": "uint8",
-      "arrayType": "Uint8Array",
-      "shape": [
-        192,
-        24,
-        4,
-        16
-      ],
-      "role": "weight"
-    },
-    "l5_kv_s": {
-      "name": "l5_kv_s",
-      "offset": 21352144,
-      "nbytes": 3072,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        192,
-        4
-      ],
-      "role": "weight"
-    },
-    "l5_kv_b": {
-      "name": "l5_kv_b",
-      "offset": 21355216,
-      "nbytes": 3072,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        192,
-        4
-      ],
-      "role": "weight"
-    },
-    "l5_wo_u7": {
-      "name": "l5_wo_u7",
-      "offset": 21358288,
-      "nbytes": 147456,
-      "dtype": "uint8",
-      "arrayType": "Uint8Array",
-      "shape": [
-        96,
-        24,
-        4,
-        16
-      ],
-      "role": "weight"
-    },
-    "l5_wo_s": {
-      "name": "l5_wo_s",
-      "offset": 21505744,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        96,
-        4
-      ],
-      "role": "weight"
-    },
-    "l5_wo_b": {
-      "name": "l5_wo_b",
-      "offset": 21507280,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        96,
-        4
-      ],
-      "role": "weight"
-    },
-    "l5_ln1_w": {
-      "name": "l5_ln1_w",
-      "offset": 21508816,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        384
-      ],
-      "role": "weight"
-    },
-    "l5_ln1_b": {
-      "name": "l5_ln1_b",
-      "offset": 21510352,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        384
-      ],
-      "role": "weight"
-    },
-    "l5_fc1_u7": {
-      "name": "l5_fc1_u7",
-      "offset": 21511888,
-      "nbytes": 589824,
-      "dtype": "uint8",
-      "arrayType": "Uint8Array",
-      "shape": [
-        384,
-        24,
-        4,
-        16
-      ],
-      "role": "weight"
-    },
-    "l5_fc1_s": {
-      "name": "l5_fc1_s",
-      "offset": 22101712,
-      "nbytes": 6144,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        384,
-        4
-      ],
-      "role": "weight"
-    },
-    "l5_fc1_b": {
-      "name": "l5_fc1_b",
-      "offset": 22107856,
-      "nbytes": 6144,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        384,
-        4
-      ],
-      "role": "weight"
-    },
-    "l5_fc2_u7": {
-      "name": "l5_fc2_u7",
-      "offset": 22114000,
-      "nbytes": 589824,
-      "dtype": "uint8",
-      "arrayType": "Uint8Array",
-      "shape": [
-        96,
-        96,
-        4,
-        16
-      ],
-      "role": "weight"
-    },
-    "l5_fc2_s": {
-      "name": "l5_fc2_s",
-      "offset": 22703824,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        96,
-        4
-      ],
-      "role": "weight"
-    },
-    "l5_fc2_b": {
-      "name": "l5_fc2_b",
-      "offset": 22705360,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        96,
-        4
-      ],
-      "role": "weight"
-    },
-    "l5_ln2_w": {
-      "name": "l5_ln2_w",
-      "offset": 22706896,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        384
-      ],
-      "role": "weight"
-    },
-    "l5_ln2_b": {
-      "name": "l5_ln2_b",
-      "offset": 22708432,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
+        6,
         384
       ],
       "role": "weight"
@@ -770,184 +628,40 @@
       ],
       "role": "output"
     },
-    "qkv_full": {
-      "name": "qkv_full",
-      "offset": 22919136,
-      "nbytes": 129024,
+    "h_post": {
+      "name": "h_post",
+      "offset": 22908160,
+      "nbytes": 24576,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        28,
-        1152
-      ],
-      "role": "scratch",
-      "liveness": [
-        1,
-        2
-      ]
-    },
-    "proj_full": {
-      "name": "proj_full",
-      "offset": 22919136,
-      "nbytes": 43008,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        28,
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        4,
-        9
-      ]
-    },
-    "inter_full": {
-      "name": "inter_full",
-      "offset": 23177296,
-      "nbytes": 172032,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        28,
-        1536
-      ],
-      "role": "scratch",
-      "liveness": [
-        6,
-        7
-      ]
-    },
-    "qkv_p": {
-      "name": "qkv_p",
-      "offset": 22929664,
-      "nbytes": 64512,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14,
-        1152
-      ],
-      "role": "scratch",
-      "liveness": [
-        12,
-        13
-      ]
-    },
-    "proj_p": {
-      "name": "proj_p",
-      "offset": 22929664,
-      "nbytes": 21504,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14,
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        15,
-        20
-      ]
-    },
-    "inter_p": {
-      "name": "inter_p",
-      "offset": 23037184,
-      "nbytes": 86016,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14,
-        1536
-      ],
-      "role": "scratch",
-      "liveness": [
-        17,
-        18
-      ]
-    },
-    "l5_q0": {
-      "name": "l5_q0",
-      "offset": 22872608,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        1,
+        16,
         384
       ],
       "role": "scratch",
       "liveness": [
         23,
-        25
-      ]
-    },
-    "l5_kv": {
-      "name": "l5_kv",
-      "offset": 22874144,
-      "nbytes": 43008,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14,
-        768
-      ],
-      "role": "scratch",
-      "liveness": [
-        24,
-        25
-      ]
-    },
-    "l5_proj": {
-      "name": "l5_proj",
-      "offset": 22865152,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        1,
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        27,
-        32
-      ]
-    },
-    "l5_inter": {
-      "name": "l5_inter",
-      "offset": 22872608,
-      "nbytes": 6144,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        1,
-        1536
-      ],
-      "role": "scratch",
-      "liveness": [
-        29,
-        30
+        46
       ]
     },
     "pool_pre": {
       "name": "pool_pre",
-      "offset": 22865152,
-      "nbytes": 1536,
+      "offset": 22871424,
+      "nbytes": 24576,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1,
+        16,
         384
       ],
       "role": "scratch",
       "liveness": [
-        33,
-        34
+        47,
+        48
       ]
     },
-    "h_full": {
-      "name": "h_full",
+    "h_pre": {
+      "name": "h_pre",
       "offset": 22865152,
       "nbytes": 43008,
       "dtype": "float32",
@@ -959,11 +673,11 @@
       "role": "scratch",
       "liveness": [
         0,
-        10
+        23
       ]
     },
-    "xq_full": {
-      "name": "xq_full",
+    "pre_x_q": {
+      "name": "pre_x_q",
       "offset": 22908160,
       "nbytes": 10752,
       "dtype": "int8",
@@ -975,11 +689,11 @@
       "role": "scratch",
       "liveness": [
         0,
-        9
+        22
       ]
     },
-    "xs_full": {
-      "name": "xs_full",
+    "pre_x_s": {
+      "name": "pre_x_s",
       "offset": 22918912,
       "nbytes": 112,
       "dtype": "float32",
@@ -990,11 +704,11 @@
       "role": "scratch",
       "liveness": [
         0,
-        9
+        22
       ]
     },
-    "xsum_full": {
-      "name": "xsum_full",
+    "pre_x_sum": {
+      "name": "pre_x_sum",
       "offset": 22919024,
       "nbytes": 112,
       "dtype": "int32",
@@ -1005,28 +719,80 @@
       "role": "scratch",
       "liveness": [
         0,
-        9
+        22
       ]
     },
-    "ctx_full": {
-      "name": "ctx_full",
-      "offset": 23048160,
+    "pre_q_flat": {
+      "name": "pre_q_flat",
+      "offset": 23349216,
       "nbytes": 43008,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
         28,
-        384
+        96,
+        4
       ],
       "role": "scratch",
       "liveness": [
         1,
-        9
+        15
       ]
     },
-    "tok_imp_full": {
-      "name": "tok_imp_full",
-      "offset": 23177184,
+    "pre_k_flat": {
+      "name": "pre_k_flat",
+      "offset": 23263200,
+      "nbytes": 43008,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28,
+        96,
+        4
+      ],
+      "role": "scratch",
+      "liveness": [
+        1,
+        15
+      ]
+    },
+    "pre_v_flat": {
+      "name": "pre_v_flat",
+      "offset": 23392224,
+      "nbytes": 43008,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28,
+        96,
+        4
+      ],
+      "role": "scratch",
+      "liveness": [
+        1,
+        15
+      ]
+    },
+    "pre_attn_3d": {
+      "name": "pre_attn_3d",
+      "offset": 23091168,
+      "nbytes": 43008,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28,
+        12,
+        32
+      ],
+      "role": "scratch",
+      "liveness": [
+        1,
+        16
+      ]
+    },
+    "tok_imp": {
+      "name": "tok_imp",
+      "offset": 23446432,
       "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1036,12 +802,75 @@
       "role": "scratch",
       "liveness": [
         1,
-        10
+        23
       ]
     },
-    "mid_full": {
-      "name": "mid_full",
-      "offset": 23091168,
+    "pre_a_q": {
+      "name": "pre_a_q",
+      "offset": 23435232,
+      "nbytes": 10752,
+      "dtype": "int8",
+      "arrayType": "Int8Array",
+      "shape": [
+        28,
+        384
+      ],
+      "role": "scratch",
+      "liveness": [
+        1,
+        17
+      ]
+    },
+    "pre_a_s": {
+      "name": "pre_a_s",
+      "offset": 23445984,
+      "nbytes": 112,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28
+      ],
+      "role": "scratch",
+      "liveness": [
+        1,
+        17
+      ]
+    },
+    "pre_a_sum": {
+      "name": "pre_a_sum",
+      "offset": 23446096,
+      "nbytes": 112,
+      "dtype": "int32",
+      "arrayType": "Int32Array",
+      "shape": [
+        28
+      ],
+      "role": "scratch",
+      "liveness": [
+        1,
+        17
+      ]
+    },
+    "pre_o_proj": {
+      "name": "pre_o_proj",
+      "offset": 23306208,
+      "nbytes": 43008,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28,
+        96,
+        4
+      ],
+      "role": "scratch",
+      "liveness": [
+        1,
+        18
+      ]
+    },
+    "pre_h_mid": {
+      "name": "pre_h_mid",
+      "offset": 23220192,
       "nbytes": 43008,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1052,12 +881,29 @@
       "role": "scratch",
       "liveness": [
         1,
-        9
+        22
       ]
     },
-    "xq_h_full": {
-      "name": "xq_h_full",
-      "offset": 23134176,
+    "pre_ffn_h": {
+      "name": "pre_ffn_h",
+      "offset": 22919136,
+      "nbytes": 172032,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28,
+        384,
+        4
+      ],
+      "role": "scratch",
+      "liveness": [
+        1,
+        20
+      ]
+    },
+    "pre_ffn_q": {
+      "name": "pre_ffn_q",
+      "offset": 23177184,
       "nbytes": 43008,
       "dtype": "int8",
       "arrayType": "Int8Array",
@@ -1068,263 +914,332 @@
       "role": "scratch",
       "liveness": [
         1,
-        9
-      ]
-    },
-    "h_pruned": {
-      "name": "h_pruned",
-      "offset": 22908160,
-      "nbytes": 21504,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14,
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        10,
         21
       ]
     },
-    "xq_p": {
-      "name": "xq_p",
-      "offset": 22865152,
-      "nbytes": 5376,
-      "dtype": "int8",
-      "arrayType": "Int8Array",
-      "shape": [
-        14,
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        11,
-        24
-      ]
-    },
-    "xs_p": {
-      "name": "xs_p",
-      "offset": 22870528,
-      "nbytes": 56,
+    "pre_ffn_s": {
+      "name": "pre_ffn_s",
+      "offset": 23446208,
+      "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
-        11,
-        24
+        1,
+        21
       ]
     },
-    "xsum_p": {
-      "name": "xsum_p",
-      "offset": 22870592,
-      "nbytes": 56,
+    "pre_ffn_sum": {
+      "name": "pre_ffn_sum",
+      "offset": 23446320,
+      "nbytes": 112,
       "dtype": "int32",
       "arrayType": "Int32Array",
       "shape": [
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
-        11,
-        24
+        1,
+        21
       ]
     },
-    "ctx_p": {
-      "name": "ctx_p",
-      "offset": 22870656,
-      "nbytes": 21504,
+    "pre_ffn_out": {
+      "name": "pre_ffn_out",
+      "offset": 23134176,
+      "nbytes": 43008,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14,
-        384
+        28,
+        96,
+        4
       ],
       "role": "scratch",
       "liveness": [
-        12,
-        20
+        1,
+        22
       ]
     },
-    "tok_imp_p": {
-      "name": "tok_imp_p",
-      "offset": 22892160,
-      "nbytes": 56,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14
-      ],
-      "role": "scratch",
-      "liveness": [
-        12,
-        20
-      ]
-    },
-    "mid_p": {
-      "name": "mid_p",
-      "offset": 22994176,
-      "nbytes": 21504,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14,
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        12,
-        20
-      ]
-    },
-    "xq_h_p": {
-      "name": "xq_h_p",
-      "offset": 23015680,
-      "nbytes": 21504,
+    "post_x_q": {
+      "name": "post_x_q",
+      "offset": 22865152,
+      "nbytes": 6144,
       "dtype": "int8",
       "arrayType": "Int8Array",
       "shape": [
-        14,
-        1536
-      ],
-      "role": "scratch",
-      "liveness": [
-        12,
-        20
-      ]
-    },
-    "h_cls": {
-      "name": "h_cls",
-      "offset": 22870656,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        1,
+        16,
         384
       ],
       "role": "scratch",
       "liveness": [
-        21,
+        24,
+        47
+      ]
+    },
+    "post_x_s": {
+      "name": "post_x_s",
+      "offset": 22871296,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        24,
+        47
+      ]
+    },
+    "post_x_sum": {
+      "name": "post_x_sum",
+      "offset": 22871360,
+      "nbytes": 64,
+      "dtype": "int32",
+      "arrayType": "Int32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        24,
+        47
+      ]
+    },
+    "post_q_flat": {
+      "name": "post_q_flat",
+      "offset": 23153920,
+      "nbytes": 24576,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
+        96,
+        4
+      ],
+      "role": "scratch",
+      "liveness": [
+        25,
+        39
+      ]
+    },
+    "post_k_flat": {
+      "name": "post_k_flat",
+      "offset": 23104768,
+      "nbytes": 24576,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
+        96,
+        4
+      ],
+      "role": "scratch",
+      "liveness": [
+        25,
+        39
+      ]
+    },
+    "post_v_flat": {
+      "name": "post_v_flat",
+      "offset": 23178496,
+      "nbytes": 24576,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
+        96,
+        4
+      ],
+      "role": "scratch",
+      "liveness": [
+        25,
+        39
+      ]
+    },
+    "post_attn_3d": {
+      "name": "post_attn_3d",
+      "offset": 22871424,
+      "nbytes": 24576,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
+        12,
         32
+      ],
+      "role": "scratch",
+      "liveness": [
+        25,
+        40
       ]
     },
-    "xq_cls": {
-      "name": "xq_cls",
-      "offset": 22872192,
-      "nbytes": 384,
+    "post_a_q": {
+      "name": "post_a_q",
+      "offset": 22896000,
+      "nbytes": 6144,
       "dtype": "int8",
       "arrayType": "Int8Array",
       "shape": [
-        1,
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        22,
-        33
-      ]
-    },
-    "xs_cls": {
-      "name": "xs_cls",
-      "offset": 22872576,
-      "nbytes": 4,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        1
-      ],
-      "role": "scratch",
-      "liveness": [
-        22,
-        33
-      ]
-    },
-    "xsum_cls": {
-      "name": "xsum_cls",
-      "offset": 22872592,
-      "nbytes": 4,
-      "dtype": "int32",
-      "arrayType": "Int32Array",
-      "shape": [
-        1
-      ],
-      "role": "scratch",
-      "liveness": [
-        22,
-        33
-      ]
-    },
-    "l5_ctx": {
-      "name": "l5_ctx",
-      "offset": 22865152,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        1,
+        16,
         384
       ],
       "role": "scratch",
       "liveness": [
         25,
-        26
+        41
       ]
     },
-    "l5_mid": {
-      "name": "l5_mid",
-      "offset": 22866688,
-      "nbytes": 1536,
+    "post_a_s": {
+      "name": "post_a_s",
+      "offset": 22902144,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1,
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        25,
+        41
+      ]
+    },
+    "post_a_sum": {
+      "name": "post_a_sum",
+      "offset": 22902208,
+      "nbytes": 64,
+      "dtype": "int32",
+      "arrayType": "Int32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        25,
+        41
+      ]
+    },
+    "post_o_proj": {
+      "name": "post_o_proj",
+      "offset": 23129344,
+      "nbytes": 24576,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
+        96,
+        4
+      ],
+      "role": "scratch",
+      "liveness": [
+        25,
+        42
+      ]
+    },
+    "post_h_mid": {
+      "name": "post_h_mid",
+      "offset": 23080192,
+      "nbytes": 24576,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
         384
       ],
       "role": "scratch",
       "liveness": [
-        28,
-        32
+        25,
+        46
       ]
     },
-    "xq_h_cls": {
-      "name": "xq_h_cls",
-      "offset": 22868224,
-      "nbytes": 1536,
+    "post_ffn_h": {
+      "name": "post_ffn_h",
+      "offset": 22932736,
+      "nbytes": 98304,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
+        384,
+        4
+      ],
+      "role": "scratch",
+      "liveness": [
+        25,
+        44
+      ]
+    },
+    "post_ffn_q": {
+      "name": "post_ffn_q",
+      "offset": 23055616,
+      "nbytes": 24576,
       "dtype": "int8",
       "arrayType": "Int8Array",
       "shape": [
-        1,
+        16,
         1536
       ],
       "role": "scratch",
       "liveness": [
-        30,
-        31
+        25,
+        45
       ]
     },
-    "__stage0_emb_tmp": {
-      "name": "__stage0_emb_tmp",
-      "offset": 22919136,
-      "nbytes": 43008,
+    "post_ffn_s": {
+      "name": "post_ffn_s",
+      "offset": 22902272,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        28,
-        384
+        16
       ],
       "role": "scratch",
       "liveness": [
-        0,
-        0
+        25,
+        45
+      ]
+    },
+    "post_ffn_sum": {
+      "name": "post_ffn_sum",
+      "offset": 22902336,
+      "nbytes": 64,
+      "dtype": "int32",
+      "arrayType": "Int32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        25,
+        45
+      ]
+    },
+    "post_ffn_out": {
+      "name": "post_ffn_out",
+      "offset": 23031040,
+      "nbytes": 24576,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
+        96,
+        4
+      ],
+      "role": "scratch",
+      "liveness": [
+        25,
+        46
       ]
     },
     "__stage0_mu": {
       "name": "__stage0_mu",
-      "offset": 22962144,
+      "offset": 22919136,
       "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1339,12 +1254,28 @@
     },
     "__stage0_inv_std": {
       "name": "__stage0_inv_std",
-      "offset": 22962256,
+      "offset": 22919248,
       "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
         28
+      ],
+      "role": "scratch",
+      "liveness": [
+        0,
+        0
+      ]
+    },
+    "__stage0_emb_raw": {
+      "name": "__stage0_emb_raw",
+      "offset": 22919360,
+      "nbytes": 43008,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28,
+        384
       ],
       "role": "scratch",
       "liveness": [
@@ -1382,9 +1313,9 @@
         0
       ]
     },
-    "__stage2_scores": {
-      "name": "__stage2_scores",
-      "offset": 23177296,
+    "__stage4_scores": {
+      "name": "__stage4_scores",
+      "offset": 23446544,
       "nbytes": 37632,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1395,13 +1326,13 @@
       ],
       "role": "scratch",
       "liveness": [
-        2,
-        2
+        4,
+        4
       ]
     },
-    "__stage2_m_buf": {
-      "name": "__stage2_m_buf",
-      "offset": 23214928,
+    "__stage4_m_buf": {
+      "name": "__stage4_m_buf",
+      "offset": 23484176,
       "nbytes": 1344,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1411,13 +1342,13 @@
       ],
       "role": "scratch",
       "liveness": [
-        2,
-        2
+        4,
+        4
       ]
     },
-    "__stage2_probs": {
-      "name": "__stage2_probs",
-      "offset": 23216272,
+    "__stage4_exps": {
+      "name": "__stage4_exps",
+      "offset": 23485520,
       "nbytes": 37632,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1428,13 +1359,13 @@
       ],
       "role": "scratch",
       "liveness": [
-        2,
-        2
+        4,
+        4
       ]
     },
-    "__stage2_inv_l": {
-      "name": "__stage2_inv_l",
-      "offset": 23253904,
+    "__stage4_inv_l": {
+      "name": "__stage4_inv_l",
+      "offset": 23523152,
       "nbytes": 1344,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1444,89 +1375,30 @@
       ],
       "role": "scratch",
       "liveness": [
-        2,
-        2
+        4,
+        4
       ]
     },
-    "__stage3_amax": {
-      "name": "__stage3_amax",
-      "offset": 22919136,
-      "nbytes": 112,
+    "__stage4_probs": {
+      "name": "__stage4_probs",
+      "offset": 23524496,
+      "nbytes": 37632,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        28
-      ],
-      "role": "scratch",
-      "liveness": [
-        3,
-        3
-      ]
-    },
-    "__stage3_inv_s": {
-      "name": "__stage3_inv_s",
-      "offset": 22919248,
-      "nbytes": 112,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        28
-      ],
-      "role": "scratch",
-      "liveness": [
-        3,
-        3
-      ]
-    },
-    "__stage5_res_buf": {
-      "name": "__stage5_res_buf",
-      "offset": 22962144,
-      "nbytes": 43008,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
+        12,
         28,
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        5,
-        5
-      ]
-    },
-    "__stage5_mu": {
-      "name": "__stage5_mu",
-      "offset": 23005152,
-      "nbytes": 112,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
         28
       ],
       "role": "scratch",
       "liveness": [
-        5,
-        5
-      ]
-    },
-    "__stage5_inv_std": {
-      "name": "__stage5_inv_std",
-      "offset": 23005264,
-      "nbytes": 112,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        28
-      ],
-      "role": "scratch",
-      "liveness": [
-        5,
-        5
+        4,
+        4
       ]
     },
     "__stage5_amax": {
       "name": "__stage5_amax",
-      "offset": 23005376,
+      "offset": 23446544,
       "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1541,7 +1413,7 @@
     },
     "__stage5_inv_s": {
       "name": "__stage5_inv_s",
-      "offset": 23005488,
+      "offset": 23446656,
       "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1554,15 +1426,45 @@
         5
       ]
     },
-    "__stage7_tmp": {
-      "name": "__stage7_tmp",
-      "offset": 23349328,
-      "nbytes": 172032,
+    "__stage7_buf": {
+      "name": "__stage7_buf",
+      "offset": 23446544,
+      "nbytes": 43008,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
         28,
-        1536
+        384
+      ],
+      "role": "scratch",
+      "liveness": [
+        7,
+        7
+      ]
+    },
+    "__stage7_mu": {
+      "name": "__stage7_mu",
+      "offset": 23489552,
+      "nbytes": 112,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28
+      ],
+      "role": "scratch",
+      "liveness": [
+        7,
+        7
+      ]
+    },
+    "__stage7_inv_std": {
+      "name": "__stage7_inv_std",
+      "offset": 23489664,
+      "nbytes": 112,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -1572,7 +1474,7 @@
     },
     "__stage7_amax": {
       "name": "__stage7_amax",
-      "offset": 22962144,
+      "offset": 23489776,
       "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1587,7 +1489,7 @@
     },
     "__stage7_inv_s": {
       "name": "__stage7_inv_s",
-      "offset": 22962256,
+      "offset": 23489888,
       "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1600,55 +1502,9 @@
         7
       ]
     },
-    "__stage9_res_buf": {
-      "name": "__stage9_res_buf",
-      "offset": 22962144,
-      "nbytes": 43008,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        28,
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        9,
-        9
-      ]
-    },
-    "__stage9_mu": {
-      "name": "__stage9_mu",
-      "offset": 23005152,
-      "nbytes": 112,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        28
-      ],
-      "role": "scratch",
-      "liveness": [
-        9,
-        9
-      ]
-    },
-    "__stage9_inv_std": {
-      "name": "__stage9_inv_std",
-      "offset": 23005264,
-      "nbytes": 112,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        28
-      ],
-      "role": "scratch",
-      "liveness": [
-        9,
-        9
-      ]
-    },
     "__stage9_amax": {
       "name": "__stage9_amax",
-      "offset": 23005376,
+      "offset": 23446544,
       "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1663,7 +1519,7 @@
     },
     "__stage9_inv_s": {
       "name": "__stage9_inv_s",
-      "offset": 23005488,
+      "offset": 23446656,
       "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -1676,44 +1532,76 @@
         9
       ]
     },
-    "__stage10_keep_mask": {
-      "name": "__stage10_keep_mask",
-      "offset": 22929664,
-      "nbytes": 112,
-      "dtype": "int32",
-      "arrayType": "Int32Array",
+    "__stage9_pre_ffn_act": {
+      "name": "__stage9_pre_ffn_act",
+      "offset": 23446768,
+      "nbytes": 172032,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
       "shape": [
-        28
+        28,
+        1536
       ],
       "role": "scratch",
       "liveness": [
-        10,
-        10
+        9,
+        9
       ]
     },
-    "__stage10_dst_pos": {
-      "name": "__stage10_dst_pos",
-      "offset": 22929776,
+    "__stage11_buf": {
+      "name": "__stage11_buf",
+      "offset": 23446544,
+      "nbytes": 43008,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28,
+        384
+      ],
+      "role": "scratch",
+      "liveness": [
+        11,
+        11
+      ]
+    },
+    "__stage11_mu": {
+      "name": "__stage11_mu",
+      "offset": 23489552,
       "nbytes": 112,
-      "dtype": "int32",
-      "arrayType": "Int32Array",
+      "dtype": "float32",
+      "arrayType": "Float32Array",
       "shape": [
         28
       ],
       "role": "scratch",
       "liveness": [
-        10,
-        10
+        11,
+        11
+      ]
+    },
+    "__stage11_inv_std": {
+      "name": "__stage11_inv_std",
+      "offset": 23489664,
+      "nbytes": 112,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28
+      ],
+      "role": "scratch",
+      "liveness": [
+        11,
+        11
       ]
     },
     "__stage11_amax": {
       "name": "__stage11_amax",
-      "offset": 22870656,
-      "nbytes": 56,
+      "offset": 23489776,
+      "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -1723,12 +1611,12 @@
     },
     "__stage11_inv_s": {
       "name": "__stage11_inv_s",
-      "offset": 22870720,
-      "nbytes": 56,
+      "offset": 23489888,
+      "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -1736,156 +1624,97 @@
         11
       ]
     },
-    "__stage13_scores": {
-      "name": "__stage13_scores",
-      "offset": 22892224,
-      "nbytes": 9408,
+    "__stage15_scores": {
+      "name": "__stage15_scores",
+      "offset": 23446544,
+      "nbytes": 37632,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
         12,
-        14,
-        14
+        28,
+        28
       ],
       "role": "scratch",
       "liveness": [
-        13,
-        13
+        15,
+        15
       ]
     },
-    "__stage13_m_buf": {
-      "name": "__stage13_m_buf",
-      "offset": 22901632,
-      "nbytes": 672,
+    "__stage15_m_buf": {
+      "name": "__stage15_m_buf",
+      "offset": 23484176,
+      "nbytes": 1344,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
         12,
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
-        13,
-        13
+        15,
+        15
       ]
     },
-    "__stage13_probs": {
-      "name": "__stage13_probs",
-      "offset": 23037184,
-      "nbytes": 9408,
+    "__stage15_exps": {
+      "name": "__stage15_exps",
+      "offset": 23485520,
+      "nbytes": 37632,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
         12,
-        14,
-        14
+        28,
+        28
       ],
       "role": "scratch",
       "liveness": [
-        13,
-        13
+        15,
+        15
       ]
     },
-    "__stage13_inv_l": {
-      "name": "__stage13_inv_l",
-      "offset": 22902304,
-      "nbytes": 672,
+    "__stage15_inv_l": {
+      "name": "__stage15_inv_l",
+      "offset": 23523152,
+      "nbytes": 1344,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
         12,
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
-        13,
-        13
+        15,
+        15
       ]
     },
-    "__stage14_amax": {
-      "name": "__stage14_amax",
-      "offset": 22892224,
-      "nbytes": 56,
+    "__stage15_probs": {
+      "name": "__stage15_probs",
+      "offset": 23524496,
+      "nbytes": 37632,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14
+        12,
+        28,
+        28
       ],
       "role": "scratch",
       "liveness": [
-        14,
-        14
-      ]
-    },
-    "__stage14_inv_s": {
-      "name": "__stage14_inv_s",
-      "offset": 22892288,
-      "nbytes": 56,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14
-      ],
-      "role": "scratch",
-      "liveness": [
-        14,
-        14
-      ]
-    },
-    "__stage16_res_buf": {
-      "name": "__stage16_res_buf",
-      "offset": 22951168,
-      "nbytes": 21504,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14,
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        16,
-        16
-      ]
-    },
-    "__stage16_mu": {
-      "name": "__stage16_mu",
-      "offset": 22892224,
-      "nbytes": 56,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14
-      ],
-      "role": "scratch",
-      "liveness": [
-        16,
-        16
-      ]
-    },
-    "__stage16_inv_std": {
-      "name": "__stage16_inv_std",
-      "offset": 22892288,
-      "nbytes": 56,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14
-      ],
-      "role": "scratch",
-      "liveness": [
-        16,
-        16
+        15,
+        15
       ]
     },
     "__stage16_amax": {
       "name": "__stage16_amax",
-      "offset": 22892352,
-      "nbytes": 56,
+      "offset": 23263200,
+      "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -1895,12 +1724,12 @@
     },
     "__stage16_inv_s": {
       "name": "__stage16_inv_s",
-      "offset": 22892416,
-      "nbytes": 56,
+      "offset": 23263312,
+      "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -1908,15 +1737,45 @@
         16
       ]
     },
-    "__stage18_tmp": {
-      "name": "__stage18_tmp",
-      "offset": 23123200,
-      "nbytes": 86016,
+    "__stage18_buf": {
+      "name": "__stage18_buf",
+      "offset": 23091168,
+      "nbytes": 43008,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14,
-        1536
+        28,
+        384
+      ],
+      "role": "scratch",
+      "liveness": [
+        18,
+        18
+      ]
+    },
+    "__stage18_mu": {
+      "name": "__stage18_mu",
+      "offset": 23263200,
+      "nbytes": 112,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28
+      ],
+      "role": "scratch",
+      "liveness": [
+        18,
+        18
+      ]
+    },
+    "__stage18_inv_std": {
+      "name": "__stage18_inv_std",
+      "offset": 23263312,
+      "nbytes": 112,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -1926,12 +1785,12 @@
     },
     "__stage18_amax": {
       "name": "__stage18_amax",
-      "offset": 22892224,
-      "nbytes": 56,
+      "offset": 23263424,
+      "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -1941,12 +1800,12 @@
     },
     "__stage18_inv_s": {
       "name": "__stage18_inv_s",
-      "offset": 22892288,
-      "nbytes": 56,
+      "offset": 23263536,
+      "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -1954,60 +1813,14 @@
         18
       ]
     },
-    "__stage20_res_buf": {
-      "name": "__stage20_res_buf",
-      "offset": 22951168,
-      "nbytes": 21504,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14,
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        20,
-        20
-      ]
-    },
-    "__stage20_mu": {
-      "name": "__stage20_mu",
-      "offset": 22892224,
-      "nbytes": 56,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14
-      ],
-      "role": "scratch",
-      "liveness": [
-        20,
-        20
-      ]
-    },
-    "__stage20_inv_std": {
-      "name": "__stage20_inv_std",
-      "offset": 22892288,
-      "nbytes": 56,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        14
-      ],
-      "role": "scratch",
-      "liveness": [
-        20,
-        20
-      ]
-    },
     "__stage20_amax": {
       "name": "__stage20_amax",
-      "offset": 22892352,
-      "nbytes": 56,
+      "offset": 23091168,
+      "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -2017,12 +1830,12 @@
     },
     "__stage20_inv_s": {
       "name": "__stage20_inv_s",
-      "offset": 22892416,
-      "nbytes": 56,
+      "offset": 23091280,
+      "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        14
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -2030,14 +1843,76 @@
         20
       ]
     },
-    "__stage22_amax": {
-      "name": "__stage22_amax",
-      "offset": 22872608,
-      "nbytes": 4,
+    "__stage20_pre_ffn_act": {
+      "name": "__stage20_pre_ffn_act",
+      "offset": 23263200,
+      "nbytes": 172032,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        28,
+        1536
+      ],
+      "role": "scratch",
+      "liveness": [
+        20,
+        20
+      ]
+    },
+    "__stage22_buf": {
+      "name": "__stage22_buf",
+      "offset": 22919136,
+      "nbytes": 43008,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28,
+        384
+      ],
+      "role": "scratch",
+      "liveness": [
+        22,
+        22
+      ]
+    },
+    "__stage22_mu": {
+      "name": "__stage22_mu",
+      "offset": 22962144,
+      "nbytes": 112,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28
+      ],
+      "role": "scratch",
+      "liveness": [
+        22,
+        22
+      ]
+    },
+    "__stage22_inv_std": {
+      "name": "__stage22_inv_std",
+      "offset": 22962256,
+      "nbytes": 112,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28
+      ],
+      "role": "scratch",
+      "liveness": [
+        22,
+        22
+      ]
+    },
+    "__stage22_amax": {
+      "name": "__stage22_amax",
+      "offset": 22962368,
+      "nbytes": 112,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -2047,12 +1922,12 @@
     },
     "__stage22_inv_s": {
       "name": "__stage22_inv_s",
-      "offset": 22872624,
-      "nbytes": 4,
+      "offset": 22962480,
+      "nbytes": 112,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        28
       ],
       "role": "scratch",
       "liveness": [
@@ -2060,329 +1935,706 @@
         22
       ]
     },
-    "__stage25_s": {
-      "name": "__stage25_s",
-      "offset": 22866688,
-      "nbytes": 672,
+    "__stage23_keep_mask": {
+      "name": "__stage23_keep_mask",
+      "offset": 22932736,
+      "nbytes": 112,
+      "dtype": "int32",
+      "arrayType": "Int32Array",
+      "shape": [
+        28
+      ],
+      "role": "scratch",
+      "liveness": [
+        23,
+        23
+      ]
+    },
+    "__stage23_dst_pos": {
+      "name": "__stage23_dst_pos",
+      "offset": 22932848,
+      "nbytes": 112,
+      "dtype": "int32",
+      "arrayType": "Int32Array",
+      "shape": [
+        28
+      ],
+      "role": "scratch",
+      "liveness": [
+        23,
+        23
+      ]
+    },
+    "__stage24_amax": {
+      "name": "__stage24_amax",
+      "offset": 22871424,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        24,
+        24
+      ]
+    },
+    "__stage24_inv_s": {
+      "name": "__stage24_inv_s",
+      "offset": 22871488,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        24,
+        24
+      ]
+    },
+    "__stage28_scores": {
+      "name": "__stage28_scores",
+      "offset": 23203072,
+      "nbytes": 12288,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
         12,
-        14
+        16,
+        16
       ],
       "role": "scratch",
       "liveness": [
-        25,
-        25
+        28,
+        28
       ]
     },
-    "__stage25_m_buf": {
-      "name": "__stage25_m_buf",
-      "offset": 22867360,
-      "nbytes": 48,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        12
-      ],
-      "role": "scratch",
-      "liveness": [
-        25,
-        25
-      ]
-    },
-    "__stage25_p": {
-      "name": "__stage25_p",
-      "offset": 22867408,
-      "nbytes": 672,
+    "__stage28_m_buf": {
+      "name": "__stage28_m_buf",
+      "offset": 22902400,
+      "nbytes": 768,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
         12,
-        14
+        16
       ],
       "role": "scratch",
       "liveness": [
-        25,
-        25
+        28,
+        28
       ]
     },
-    "__stage25_l_buf": {
-      "name": "__stage25_l_buf",
-      "offset": 22868080,
-      "nbytes": 48,
+    "__stage28_exps": {
+      "name": "__stage28_exps",
+      "offset": 23215360,
+      "nbytes": 12288,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        12
+        12,
+        16,
+        16
       ],
       "role": "scratch",
       "liveness": [
-        25,
-        25
+        28,
+        28
       ]
     },
-    "__stage26_amax": {
-      "name": "__stage26_amax",
-      "offset": 22866688,
-      "nbytes": 4,
+    "__stage28_inv_l": {
+      "name": "__stage28_inv_l",
+      "offset": 22903168,
+      "nbytes": 768,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        12,
+        16
       ],
       "role": "scratch",
       "liveness": [
-        26,
-        26
+        28,
+        28
       ]
     },
-    "__stage26_inv_s": {
-      "name": "__stage26_inv_s",
-      "offset": 22866704,
-      "nbytes": 4,
+    "__stage28_probs": {
+      "name": "__stage28_probs",
+      "offset": 23227648,
+      "nbytes": 12288,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        12,
+        16,
+        16
       ],
       "role": "scratch",
       "liveness": [
-        26,
-        26
+        28,
+        28
       ]
     },
-    "__stage28_res_buf": {
-      "name": "__stage28_res_buf",
-      "offset": 22868224,
-      "nbytes": 1536,
+    "__stage29_amax": {
+      "name": "__stage29_amax",
+      "offset": 22902400,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1,
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        29,
+        29
+      ]
+    },
+    "__stage29_inv_s": {
+      "name": "__stage29_inv_s",
+      "offset": 22902464,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        29,
+        29
+      ]
+    },
+    "__stage31_buf": {
+      "name": "__stage31_buf",
+      "offset": 23203072,
+      "nbytes": 24576,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
         384
       ],
       "role": "scratch",
       "liveness": [
-        28,
-        28
+        31,
+        31
       ]
     },
-    "__stage28_mu": {
-      "name": "__stage28_mu",
-      "offset": 22869760,
-      "nbytes": 4,
+    "__stage31_mu": {
+      "name": "__stage31_mu",
+      "offset": 22902400,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        16
       ],
       "role": "scratch",
       "liveness": [
-        28,
-        28
+        31,
+        31
       ]
     },
-    "__stage28_inv_std": {
-      "name": "__stage28_inv_std",
-      "offset": 22869776,
-      "nbytes": 4,
+    "__stage31_inv_std": {
+      "name": "__stage31_inv_std",
+      "offset": 22902464,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        16
       ],
       "role": "scratch",
       "liveness": [
-        28,
-        28
+        31,
+        31
       ]
     },
-    "__stage28_amax": {
-      "name": "__stage28_amax",
-      "offset": 22869792,
-      "nbytes": 4,
+    "__stage31_amax": {
+      "name": "__stage31_amax",
+      "offset": 22902528,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        16
       ],
       "role": "scratch",
       "liveness": [
-        28,
-        28
+        31,
+        31
       ]
     },
-    "__stage28_inv_s": {
-      "name": "__stage28_inv_s",
-      "offset": 22869808,
-      "nbytes": 4,
+    "__stage31_inv_s": {
+      "name": "__stage31_inv_s",
+      "offset": 22902592,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        16
       ],
       "role": "scratch",
       "liveness": [
-        28,
-        28
+        31,
+        31
       ]
     },
-    "__stage30_tmp": {
-      "name": "__stage30_tmp",
-      "offset": 22878752,
-      "nbytes": 6144,
+    "__stage33_amax": {
+      "name": "__stage33_amax",
+      "offset": 22902400,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1,
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        33,
+        33
+      ]
+    },
+    "__stage33_inv_s": {
+      "name": "__stage33_inv_s",
+      "offset": 22902464,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        33,
+        33
+      ]
+    },
+    "__stage33_post_ffn_act": {
+      "name": "__stage33_post_ffn_act",
+      "offset": 23203072,
+      "nbytes": 98304,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
         1536
       ],
       "role": "scratch",
       "liveness": [
-        30,
-        30
+        33,
+        33
       ]
     },
-    "__stage30_amax": {
-      "name": "__stage30_amax",
-      "offset": 22869760,
-      "nbytes": 4,
+    "__stage35_buf": {
+      "name": "__stage35_buf",
+      "offset": 23203072,
+      "nbytes": 24576,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
-      ],
-      "role": "scratch",
-      "liveness": [
-        30,
-        30
-      ]
-    },
-    "__stage30_inv_s": {
-      "name": "__stage30_inv_s",
-      "offset": 22869776,
-      "nbytes": 4,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        1
-      ],
-      "role": "scratch",
-      "liveness": [
-        30,
-        30
-      ]
-    },
-    "__stage32_res_buf": {
-      "name": "__stage32_res_buf",
-      "offset": 22868224,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        1,
+        16,
         384
       ],
       "role": "scratch",
       "liveness": [
-        32,
-        32
+        35,
+        35
       ]
     },
-    "__stage32_mu": {
-      "name": "__stage32_mu",
-      "offset": 22869760,
-      "nbytes": 4,
+    "__stage35_mu": {
+      "name": "__stage35_mu",
+      "offset": 22902400,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        16
       ],
       "role": "scratch",
       "liveness": [
-        32,
-        32
+        35,
+        35
       ]
     },
-    "__stage32_inv_std": {
-      "name": "__stage32_inv_std",
-      "offset": 22869776,
-      "nbytes": 4,
+    "__stage35_inv_std": {
+      "name": "__stage35_inv_std",
+      "offset": 22902464,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        16
       ],
       "role": "scratch",
       "liveness": [
-        32,
-        32
+        35,
+        35
       ]
     },
-    "__stage32_amax": {
-      "name": "__stage32_amax",
-      "offset": 22869792,
-      "nbytes": 4,
+    "__stage35_amax": {
+      "name": "__stage35_amax",
+      "offset": 22902528,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        16
       ],
       "role": "scratch",
       "liveness": [
-        32,
-        32
+        35,
+        35
       ]
     },
-    "__stage32_inv_s": {
-      "name": "__stage32_inv_s",
-      "offset": 22869808,
-      "nbytes": 4,
+    "__stage35_inv_s": {
+      "name": "__stage35_inv_s",
+      "offset": 22902592,
+      "nbytes": 64,
       "dtype": "float32",
       "arrayType": "Float32Array",
       "shape": [
-        1
+        16
       ],
       "role": "scratch",
       "liveness": [
-        32,
-        32
+        35,
+        35
       ]
     },
-    "__stage34_pooled": {
-      "name": "__stage34_pooled",
+    "__stage39_scores": {
+      "name": "__stage39_scores",
+      "offset": 23203072,
+      "nbytes": 12288,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        12,
+        16,
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        39,
+        39
+      ]
+    },
+    "__stage39_m_buf": {
+      "name": "__stage39_m_buf",
+      "offset": 22902400,
+      "nbytes": 768,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        12,
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        39,
+        39
+      ]
+    },
+    "__stage39_exps": {
+      "name": "__stage39_exps",
+      "offset": 23215360,
+      "nbytes": 12288,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        12,
+        16,
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        39,
+        39
+      ]
+    },
+    "__stage39_inv_l": {
+      "name": "__stage39_inv_l",
+      "offset": 22903168,
+      "nbytes": 768,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        12,
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        39,
+        39
+      ]
+    },
+    "__stage39_probs": {
+      "name": "__stage39_probs",
+      "offset": 23227648,
+      "nbytes": 12288,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        12,
+        16,
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        39,
+        39
+      ]
+    },
+    "__stage40_amax": {
+      "name": "__stage40_amax",
+      "offset": 22902400,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        40,
+        40
+      ]
+    },
+    "__stage40_inv_s": {
+      "name": "__stage40_inv_s",
+      "offset": 22902464,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        40,
+        40
+      ]
+    },
+    "__stage42_buf": {
+      "name": "__stage42_buf",
+      "offset": 22871424,
+      "nbytes": 24576,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
+        384
+      ],
+      "role": "scratch",
+      "liveness": [
+        42,
+        42
+      ]
+    },
+    "__stage42_mu": {
+      "name": "__stage42_mu",
+      "offset": 22896000,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        42,
+        42
+      ]
+    },
+    "__stage42_inv_std": {
+      "name": "__stage42_inv_std",
+      "offset": 22896064,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        42,
+        42
+      ]
+    },
+    "__stage42_amax": {
+      "name": "__stage42_amax",
+      "offset": 22896128,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        42,
+        42
+      ]
+    },
+    "__stage42_inv_s": {
+      "name": "__stage42_inv_s",
+      "offset": 22896192,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        42,
+        42
+      ]
+    },
+    "__stage44_amax": {
+      "name": "__stage44_amax",
+      "offset": 22871424,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        44,
+        44
+      ]
+    },
+    "__stage44_inv_s": {
+      "name": "__stage44_inv_s",
+      "offset": 22871488,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        44,
+        44
+      ]
+    },
+    "__stage44_post_ffn_act": {
+      "name": "__stage44_post_ffn_act",
+      "offset": 23104768,
+      "nbytes": 98304,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
+        1536
+      ],
+      "role": "scratch",
+      "liveness": [
+        44,
+        44
+      ]
+    },
+    "__stage46_buf": {
+      "name": "__stage46_buf",
+      "offset": 22871424,
+      "nbytes": 24576,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16,
+        384
+      ],
+      "role": "scratch",
+      "liveness": [
+        46,
+        46
+      ]
+    },
+    "__stage46_mu": {
+      "name": "__stage46_mu",
+      "offset": 22896000,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        46,
+        46
+      ]
+    },
+    "__stage46_inv_std": {
+      "name": "__stage46_inv_std",
+      "offset": 22896064,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        46,
+        46
+      ]
+    },
+    "__stage46_amax": {
+      "name": "__stage46_amax",
+      "offset": 22896128,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        46,
+        46
+      ]
+    },
+    "__stage46_inv_s": {
+      "name": "__stage46_inv_s",
+      "offset": 22896192,
+      "nbytes": 64,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        16
+      ],
+      "role": "scratch",
+      "liveness": [
+        46,
+        46
+      ]
+    },
+    "__stage48_pooled": {
+      "name": "__stage48_pooled",
+      "offset": 22865152,
+      "nbytes": 1536,
+      "dtype": "float32",
+      "arrayType": "Float32Array",
+      "shape": [
+        384
+      ],
+      "role": "scratch",
+      "liveness": [
+        48,
+        48
+      ]
+    },
+    "__stage48_exps": {
+      "name": "__stage48_exps",
       "offset": 22866688,
-      "nbytes": 1536,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        384
-      ],
-      "role": "scratch",
-      "liveness": [
-        34,
-        34
-      ]
-    },
-    "__stage34_max_l": {
-      "name": "__stage34_max_l",
-      "offset": 22868224,
-      "nbytes": 4,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        1
-      ],
-      "role": "scratch",
-      "liveness": [
-        34,
-        34
-      ]
-    },
-    "__stage34_exps": {
-      "name": "__stage34_exps",
-      "offset": 22868240,
       "nbytes": 12,
       "dtype": "float32",
       "arrayType": "Float32Array",
@@ -2391,23 +2643,8 @@
       ],
       "role": "scratch",
       "liveness": [
-        34,
-        34
-      ]
-    },
-    "__stage34_inv_s": {
-      "name": "__stage34_inv_s",
-      "offset": 22868256,
-      "nbytes": 4,
-      "dtype": "float32",
-      "arrayType": "Float32Array",
-      "shape": [
-        1
-      ],
-      "role": "scratch",
-      "liveness": [
-        34,
-        34
+        48,
+        48
       ]
     }
   },
@@ -2419,47 +2656,34 @@
     "probs"
   ],
   "weights": [
-    "we_q",
-    "we_s",
+    "emb_w_q",
+    "emb_w_s",
     "pos_emb",
-    "tok_type0",
-    "eln_w",
-    "eln_b",
-    "qkv_u7",
-    "qkv_s",
-    "qkv_b",
+    "emb_type0",
+    "emb_ln_g",
+    "emb_ln_b",
+    "wq_u7",
+    "wq_s",
+    "wq_b",
+    "wk_u7",
+    "wk_s",
+    "wk_b",
+    "wv_u7",
+    "wv_s",
+    "wv_b",
     "wo_u7",
     "wo_s",
     "wo_b",
-    "ln1_w",
+    "ln1_g",
     "ln1_b",
-    "fc1_u7",
-    "fc1_s",
-    "fc1_b",
-    "fc2_u7",
-    "fc2_s",
-    "fc2_b",
-    "ln2_w",
+    "w1_u7",
+    "w1_s",
+    "w1_b",
+    "w2_u7",
+    "w2_s",
+    "w2_b",
+    "ln2_g",
     "ln2_b",
-    "l5_q_u7",
-    "l5_q_s",
-    "l5_q_b",
-    "l5_kv_u7",
-    "l5_kv_s",
-    "l5_kv_b",
-    "l5_wo_u7",
-    "l5_wo_s",
-    "l5_wo_b",
-    "l5_ln1_w",
-    "l5_ln1_b",
-    "l5_fc1_u7",
-    "l5_fc1_s",
-    "l5_fc1_b",
-    "l5_fc2_u7",
-    "l5_fc2_s",
-    "l5_fc2_b",
-    "l5_ln2_w",
-    "l5_ln2_b",
     "pool_u7",
     "pool_s",
     "pool_b",
@@ -2467,155 +2691,165 @@
     "cls_b"
   ],
   "scratch": [
-    "qkv_full",
-    "proj_full",
-    "inter_full",
-    "qkv_p",
-    "proj_p",
-    "inter_p",
-    "l5_q0",
-    "l5_kv",
-    "l5_proj",
-    "l5_inter",
+    "h_post",
     "pool_pre",
-    "h_full",
-    "xq_full",
-    "xs_full",
-    "xsum_full",
-    "ctx_full",
-    "tok_imp_full",
-    "mid_full",
-    "xq_h_full",
-    "h_pruned",
-    "xq_p",
-    "xs_p",
-    "xsum_p",
-    "ctx_p",
-    "tok_imp_p",
-    "mid_p",
-    "xq_h_p",
-    "h_cls",
-    "xq_cls",
-    "xs_cls",
-    "xsum_cls",
-    "l5_ctx",
-    "l5_mid",
-    "xq_h_cls",
-    "__stage0_emb_tmp",
+    "h_pre",
+    "pre_x_q",
+    "pre_x_s",
+    "pre_x_sum",
+    "pre_q_flat",
+    "pre_k_flat",
+    "pre_v_flat",
+    "pre_attn_3d",
+    "tok_imp",
+    "pre_a_q",
+    "pre_a_s",
+    "pre_a_sum",
+    "pre_o_proj",
+    "pre_h_mid",
+    "pre_ffn_h",
+    "pre_ffn_q",
+    "pre_ffn_s",
+    "pre_ffn_sum",
+    "pre_ffn_out",
+    "post_x_q",
+    "post_x_s",
+    "post_x_sum",
+    "post_q_flat",
+    "post_k_flat",
+    "post_v_flat",
+    "post_attn_3d",
+    "post_a_q",
+    "post_a_s",
+    "post_a_sum",
+    "post_o_proj",
+    "post_h_mid",
+    "post_ffn_h",
+    "post_ffn_q",
+    "post_ffn_s",
+    "post_ffn_sum",
+    "post_ffn_out",
     "__stage0_mu",
     "__stage0_inv_std",
+    "__stage0_emb_raw",
     "__stage0_amax",
     "__stage0_inv_s",
-    "__stage2_scores",
-    "__stage2_m_buf",
-    "__stage2_probs",
-    "__stage2_inv_l",
-    "__stage3_amax",
-    "__stage3_inv_s",
-    "__stage5_res_buf",
-    "__stage5_mu",
-    "__stage5_inv_std",
+    "__stage4_scores",
+    "__stage4_m_buf",
+    "__stage4_exps",
+    "__stage4_inv_l",
+    "__stage4_probs",
     "__stage5_amax",
     "__stage5_inv_s",
-    "__stage7_tmp",
+    "__stage7_buf",
+    "__stage7_mu",
+    "__stage7_inv_std",
     "__stage7_amax",
     "__stage7_inv_s",
-    "__stage9_res_buf",
-    "__stage9_mu",
-    "__stage9_inv_std",
     "__stage9_amax",
     "__stage9_inv_s",
-    "__stage10_keep_mask",
-    "__stage10_dst_pos",
+    "__stage9_pre_ffn_act",
+    "__stage11_buf",
+    "__stage11_mu",
+    "__stage11_inv_std",
     "__stage11_amax",
     "__stage11_inv_s",
-    "__stage13_scores",
-    "__stage13_m_buf",
-    "__stage13_probs",
-    "__stage13_inv_l",
-    "__stage14_amax",
-    "__stage14_inv_s",
-    "__stage16_res_buf",
-    "__stage16_mu",
-    "__stage16_inv_std",
+    "__stage15_scores",
+    "__stage15_m_buf",
+    "__stage15_exps",
+    "__stage15_inv_l",
+    "__stage15_probs",
     "__stage16_amax",
     "__stage16_inv_s",
-    "__stage18_tmp",
+    "__stage18_buf",
+    "__stage18_mu",
+    "__stage18_inv_std",
     "__stage18_amax",
     "__stage18_inv_s",
-    "__stage20_res_buf",
-    "__stage20_mu",
-    "__stage20_inv_std",
     "__stage20_amax",
     "__stage20_inv_s",
+    "__stage20_pre_ffn_act",
+    "__stage22_buf",
+    "__stage22_mu",
+    "__stage22_inv_std",
     "__stage22_amax",
     "__stage22_inv_s",
-    "__stage25_s",
-    "__stage25_m_buf",
-    "__stage25_p",
-    "__stage25_l_buf",
-    "__stage26_amax",
-    "__stage26_inv_s",
-    "__stage28_res_buf",
-    "__stage28_mu",
-    "__stage28_inv_std",
-    "__stage28_amax",
-    "__stage28_inv_s",
-    "__stage30_tmp",
-    "__stage30_amax",
-    "__stage30_inv_s",
-    "__stage32_res_buf",
-    "__stage32_mu",
-    "__stage32_inv_std",
-    "__stage32_amax",
-    "__stage32_inv_s",
-    "__stage34_pooled",
-    "__stage34_max_l",
-    "__stage34_exps",
-    "__stage34_inv_s"
+    "__stage23_keep_mask",
+    "__stage23_dst_pos",
+    "__stage24_amax",
+    "__stage24_inv_s",
+    "__stage28_scores",
+    "__stage28_m_buf",
+    "__stage28_exps",
+    "__stage28_inv_l",
+    "__stage28_probs",
+    "__stage29_amax",
+    "__stage29_inv_s",
+    "__stage31_buf",
+    "__stage31_mu",
+    "__stage31_inv_std",
+    "__stage31_amax",
+    "__stage31_inv_s",
+    "__stage33_amax",
+    "__stage33_inv_s",
+    "__stage33_post_ffn_act",
+    "__stage35_buf",
+    "__stage35_mu",
+    "__stage35_inv_std",
+    "__stage35_amax",
+    "__stage35_inv_s",
+    "__stage39_scores",
+    "__stage39_m_buf",
+    "__stage39_exps",
+    "__stage39_inv_l",
+    "__stage39_probs",
+    "__stage40_amax",
+    "__stage40_inv_s",
+    "__stage42_buf",
+    "__stage42_mu",
+    "__stage42_inv_std",
+    "__stage42_amax",
+    "__stage42_inv_s",
+    "__stage44_amax",
+    "__stage44_inv_s",
+    "__stage44_post_ffn_act",
+    "__stage46_buf",
+    "__stage46_mu",
+    "__stage46_inv_std",
+    "__stage46_amax",
+    "__stage46_inv_s",
+    "__stage48_pooled",
+    "__stage48_exps"
   ],
   "weight_table": [
-    "we_q",
-    "we_s",
+    "emb_w_q",
+    "emb_w_s",
     "pos_emb",
-    "tok_type0",
-    "eln_w",
-    "eln_b",
-    "qkv_u7",
-    "qkv_s",
-    "qkv_b",
+    "emb_type0",
+    "emb_ln_g",
+    "emb_ln_b",
+    "wq_u7",
+    "wq_s",
+    "wq_b",
+    "wk_u7",
+    "wk_s",
+    "wk_b",
+    "wv_u7",
+    "wv_s",
+    "wv_b",
     "wo_u7",
     "wo_s",
     "wo_b",
-    "ln1_w",
+    "ln1_g",
     "ln1_b",
-    "fc1_u7",
-    "fc1_s",
-    "fc1_b",
-    "fc2_u7",
-    "fc2_s",
-    "fc2_b",
-    "ln2_w",
+    "w1_u7",
+    "w1_s",
+    "w1_b",
+    "w2_u7",
+    "w2_s",
+    "w2_b",
+    "ln2_g",
     "ln2_b",
-    "l5_q_u7",
-    "l5_q_s",
-    "l5_q_b",
-    "l5_kv_u7",
-    "l5_kv_s",
-    "l5_kv_b",
-    "l5_wo_u7",
-    "l5_wo_s",
-    "l5_wo_b",
-    "l5_ln1_w",
-    "l5_ln1_b",
-    "l5_fc1_u7",
-    "l5_fc1_s",
-    "l5_fc1_b",
-    "l5_fc2_u7",
-    "l5_fc2_s",
-    "l5_fc2_b",
-    "l5_ln2_w",
-    "l5_ln2_b",
     "pool_u7",
     "pool_s",
     "pool_b",

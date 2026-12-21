@@ -1,6 +1,6 @@
 # TapePulse
 
-**A 22.7M-parameter FinBERT sentiment classifier running in 6–9 ms on Cloudflare’s Free Plan — compiled to a 13.7 KiB gzipped WebAssembly binary with [Loopty](https://github.com/xywei/loopty), zero runtime framework, and zero hand-written C.**
+**A 22.7M-parameter FinBERT sentiment classifier running in 6–10 ms on Cloudflare’s Free Plan — compiled to an 11.5 KiB gzipped WebAssembly binary with [Loopty](https://github.com/xywei/loopty), zero custom kernels, zero runtime framework, and zero hand-written C.**
 
 - **Live Demo**: **[tape-pulse.cf-worker-bench.workers.dev](https://tape-pulse.cf-worker-bench.workers.dev)** (live 1-minute RSS market feed + interactive headline scorer)
 - **Compiler**: **[Loopty](https://github.com/xywei/loopty)** · **[Step 7 Walkthrough](https://xywei.github.io/loopty/step-7.html)** (build the Wasm compiler pipeline from scratch)
@@ -26,42 +26,45 @@ Cloudflare’s Workers Free Plan leaves very little margin for ML inference:
 - **3 MiB** gzipped Worker bundle cap (with dynamic `WebAssembly.compile` disabled in `workerd`)
 - **25 MiB** per-file limit on free Workers Static Assets (no R2, no Workers AI, no GPU)
 
-Conventional WebAssembly ML runtimes (`onnxruntime-web`, `Transformers.js`, `llama.cpp` / `@wllama/wllama`) exceed the bundle cap, the memory cap, or the `workerd` sandbox before executing a single layer. TapePulse takes the opposite approach: instead of shipping an interpreter or operator library, it **ahead-of-time compiles** only the exact 10 kernels of a distilled 6-layer `MiniLM-L6` FinBERT into a freestanding **`13.73 KiB` gzipped** Wasm binary using [Loopty](https://github.com/xywei/loopty) — with **716 formal polyhedral obligations checked (0 refuted)** and **0 lines of hand-written C**.
+Conventional WebAssembly ML runtimes (`onnxruntime-web`, `Transformers.js`, `llama.cpp` / `@wllama/wllama`) exceed the bundle cap, the memory cap, or the `workerd` sandbox before executing a single layer. TapePulse takes the opposite approach: instead of shipping an interpreter or operator library, it composes textbook math primitives from `loopty.stdlib.ml` with checked [Loopty](https://github.com/xywei/loopty) transforms (`Schedule.quantize("w", "W7A8", k_tile=16)`, `Pipeline.fuse_stages(...)`, and `Pipeline.prune_dead_slices(...)`) and **ahead-of-time compiles** the 6-layer `MiniLM-L6` FinBERT into a freestanding **`11.49 KiB` gzipped** Wasm binary — with **711 formal polyhedral obligations checked (0 refuted)**, **0 custom `@kernel` definitions**, and **0 lines of hand-written C**.
 
 | Metric / Resource | Cloudflare Free Cap | TapePulse (Live `wrangler tail`) |
 | :--- | :---: | :--- |
-| Total Worker upload | `3,072 KiB` gz | **`29.71 KiB` gz** (`0.97%` of cap; `13.73 KiB` gz Wasm) |
+| Total Worker upload | `3,072 KiB` gz | **`27.49 KiB` gz** (`0.89%` of cap; `11.49 KiB` gz Wasm) |
 | Packed model weights (`[assets]`) | `25.00 MiB` / file | **`21.81 MiB`** (`finbert_l6_w7.bin`, free static asset) |
-| Wasm linear memory | `128 MiB` | **`22.56 MiB`** (`17.6%` of cap; `656 KiB` scratch arena) |
-| `GET /` · `GET /api/headlines` | `10 ms` CPU | **`0 ms`** · **`2 ms`** CPU |
-| `POST /api/score` (`T=19..28`) | `10 ms` CPU | **`6–9 ms` CPU** (`23.7 ms` E2E RTT at `T=28`, **0 D1 writes**) |
-| 1-min Cron (`* * * * *`) | `1,440` ticks/day | **`5 ms` CPU** (`outcome: "ok"`, 1 headline scored/min = `1.4%` of free D1 write cap) |
+| Wasm linear memory | `128 MiB` | **`22.69 MiB`** (`17.7%` of cap; `736 KiB` scratch vs `2,057 KiB` naive) |
+| `GET /` · `GET /api/headlines` | `10 ms` CPU | **`0 ms`** · **`2–6 ms`** CPU |
+| `POST /api/score` (`T=19..25`) | `10 ms` CPU | **`6–10 ms` CPU** (warm isolate, **0 D1 writes**) |
+| 1-min Cron (`* * * * *`) | `1,440` ticks/day | **`3–5 ms` CPU** (`outcome: "ok"`, 1 headline scored/min = `1.4%` of free D1 write cap) |
 
 ---
 
-## How It Works (and Why It Fits in 13.7 KiB & < 10 ms)
+## How It Works (and Why It Fits in 11.5 KiB & <= 10 ms)
 
 Five compiler and numerical techniques stack together to bring a real 22.7M-parameter encoder inside the 10 ms Free Plan ceiling:
 
-### 1. Ahead-of-Time Verified Compilation with [Loopty](https://github.com/xywei/loopty)
-All 10 model operations (embedding lookup, quantized GEMM, fused LayerNorm/GELU row quantization, attention, token compaction, final-layer `[CLS]` attention, and pooler/classifier) are written as pure Python `@kernel` functions in [`model/finbert_loopty.py`](model/finbert_loopty.py) using Loopty’s body-level `name: Arr[...]` local arrays (keeping function signatures strictly I/O-only):
+### 1. Pure Idiomatic [Loopty](https://github.com/xywei/loopty) — Textbook Math + Checked Transforms
+[`model/finbert_loopty.py`](model/finbert_loopty.py) defines **zero custom `@kernel` functions** and **zero hand-written C**. Every operation is imported verbatim as a 3-to-15-line shape-polymorphic math kernel from `loopty.stdlib.ml` (`linear`, `embedding_lookup_i8`, `layernorm`, `residual_layernorm`, `gelu`, `quant_row_i8`, `multi_head_attention`, `top_k_compact_rows`, `pooler_tanh_classifier`), wired with zero-copy `IndexView`/`ReshapeView`/`SubView` tensor views, and transformed mechanically:
 
 ```python
-@kernel
-def cls_only_mha(
-    q0: Arr[Fin[nh], Fin[d], np.float32],
-    kv: Arr[Fin[seq], Fin[2], Fin[nh], Fin[d], np.float32],
-    inv_sqrt_d: np.float32,
-    out0: Arr[Fin[nh], Fin[d], np.float32],
-):
-    s: Arr[Fin[nh], Fin[seq], np.float32]   # kernel-local temporary, not in ABI
-    m: Arr[Fin[nh], np.float32]
-    p: Arr[Fin[nh], Fin[seq], np.float32]
-    l: Arr[Fin[nh], np.float32]
-    ...
+lin_q = Schedule(ml.linear, target="wasm").quantize("w", "W7A8", k_tile=16)
+mha_imp = ml.schedule_mha(ml.multi_head_attention_with_importance, target="wasm")
+
+fused = (
+    pipe.fuse_stages(["emb", "emb_ln", "emb_q"], name="emb_ln_q", keep_intermediates=True)
+        .fuse_stages(["pre_gelu", "pre_qffn"], name="pre_gelu_q")
+        .fuse_stages(["post_gelu", "post_qffn"], name="post_gelu_q")
+        ...
+)
+pruned, report = fused.prune_dead_slices({"probs": {0: (0, N_CLASSES)}})
+mod = pruned.compile_wasm(
+    entry_name="classify_finbert_w7",
+    simd128=True, relaxed_simd=True, fast_math=True,
+    weight_table_arg=True, deduplicate_layers=True,
+)
 ```
 
-Before emitting a single byte of Wasm, Loopty uses the Integer Set Library (ISL) to check bounds, aliasing, loop fusion, and buffer contraction (**716 obligations discharged, 0 refuted**). Composing the 10 kernels into one `Pipeline` and calling `pipe.compile_wasm(simd128=True, relaxed_simd=True, fast_math=True)` deduplicates shared layer kernels into compact loops and synthesizes the entire freestanding `.wasm` binary with zero hand-written C glue. See **[Loopty Step 7](https://xywei.github.io/loopty/step-7.html)** for a runnable block-by-block walkthrough.
+Before emitting a single byte of Wasm, Loopty uses the Integer Set Library (ISL) to verify bounds, aliasing, loop fusion, quantization bijections, storage contraction, and backward demand slicing (**711 obligations discharged, 0 refuted**). `pruned.compile_wasm(...)` deduplicates shared layer kernels into compact loops and synthesizes the entire freestanding **`11.49 KiB` gzipped** `.wasm` binary (1,447 SIMD128 opcodes including 16 `0x113` relaxed dots and 103 `f32x4.relaxed_madd`). See **[The Zen of Loopty](https://xywei.github.io/loopty/zen.html)** and **[Loopty Step 7](https://xywei.github.io/loopty/step-7.html)** for a runnable walkthrough.
 
 ### 2. Shifted 7-Bit Quantization (`W7A8`) for Wasm Relaxed SIMD (`0x113`)
 4-bit quantization (`Q4_0`) shrinks weights but burns instructions unpacking nibbles inside inner loops on single-threaded Wasm. Full signed 8-bit weights cannot directly use Wasm Relaxed SIMD’s fastest integer dot-product instruction — opcode `0x113` (`i32x4.relaxed_dot_i8x16_i7x16_add_s`, which lowers to `VPDPBUSD` on x86-64 and `SDOT` on ARM64) requires the second operand to sit in unsigned `[0, 127]`.
@@ -82,7 +85,7 @@ A BERT sequence classifier only reads token `0` (`[CLS]`) out of the final encod
 Real market headlines run 18–28 WordPiece tokens. Accumulating attention mass in Layer 2 and compacting to `[CLS]` plus the top 13 tokens halves Layers 3–4 compute while holding **15/15 (100%)** canonical and **19/20 (95%)** long real-headline label agreement vs. the FP32 student. Under `fast_math=True`, Loopty lowers GELU’s `tanh` to a vectorized `v128` Padé rational approximation, avoiding scalar `libm` calls.
 
 ### 5. Static 16-Byte-Aligned Liveness-Colored Arena
-`Pipeline.compile_wasm(...)` computes exact buffer lifetimes across all stages and packs intermediate activations into a single 16-byte-aligned static arena (**`656 KiB` scratch vs. `1,395 KiB` naive — 53% reduction**), exporting [`worker/src/finbert_l6_w7.layout.json`](worker/src/finbert_l6_w7.layout.json). The Cloudflare Worker JS loads those byte offsets once and calls the entire 6-layer model in two lines.
+`Pipeline.compile_wasm(...)` computes exact buffer lifetimes across all stages and packs intermediate activations into a single 16-byte-aligned static arena (**`736 KiB` scratch vs. `2,057 KiB` naive — 64% reduction**), exporting [`worker/src/finbert_l6_w7.layout.json`](worker/src/finbert_l6_w7.layout.json). The Cloudflare Worker JS loads those byte offsets once and calls the entire 6-layer model in two lines.
 
 ---
 
@@ -94,7 +97,7 @@ Cross-engine comparison on identical `Q8_0` 6-layer weights (`Stories-15M`, Node
 
 | Engine | Wasm Size (gz) | Cold Start | Memory Footprint | Measured Speed (V8 / Live CF Edge) | Fits CF Free Plan? |
 | :--- | :---: | :---: | :---: | :--- | :---: |
-| **[Loopty](https://github.com/xywei/loopty) Wasm (Relaxed SIMD)** | **`4.5–13.7 KiB`** | **`0.4–0.9 ms`** | **`22.6–30.3 MiB`** | **`6–9 ms`** 6L FinBERT (`T=19..28`); **`1,250–1,538 tok/s`** CF edge | **Yes** (`0.97%` bundle, `17.6%` RAM) |
+| **[Loopty](https://github.com/xywei/loopty) Wasm (Relaxed SIMD)** | **`4.5–11.5 KiB`** | **`0.4–0.9 ms`** | **`22.7–30.3 MiB`** | **`6–10 ms`** 6L FinBERT (`T=19..25`); **`1,250–1,538 tok/s`** CF edge | **Yes** (`0.89%` bundle, `17.7%` RAM) |
 | **HuggingFace Candle** (Rust Wasm `+simd128`) | `301 KiB` (`~22–66×`) | `3.9 ms` | `93.2 MiB` (15M) | `500 tok/s` CF edge (**`2.5–3.1×` slower**) | 15M only (exceeds `128 MiB` on larger models) |
 | **`llama2.c`** (`runq.c` Wasm SIMD128) | `3.7 KiB` | `0.8 ms` | `28.4 MiB` (15M) | `533 tok/s` CF edge (**`2.3–2.9×` slower**) | Decoder-only `Q8_0` (no encoder/slicing) |
 | **`@wllama/wllama`** (`llama.cpp` Wasm) | `2.97 MiB` (`~220×`) | `653 ms` | `368 MiB` RSS | `98.7 tok/s` V8 (**`4.0×` slower**) | **No** (`> 3 MiB` w/ JS, `> 128 MiB`, dynamic compile) |
@@ -105,7 +108,7 @@ Cross-engine comparison on identical `Q8_0` 6-layer weights (`Stories-15M`, Node
 | Dimension | **TapePulse (Loopty Wasm on CF Free)** | Cloudflare Workers AI | External GPU / Serverless API |
 | :--- | :--- | :--- | :--- |
 | **Free-tier cost** | **`$0`** (`100k` req/day, `5 GB` D1, `1,440` cron/day) | `10k` neurons/day free, then metered | Paid GPU / per-token billing |
-| **Inference latency** | **`6–9 ms` CPU in-isolate** (no extra network hop) | Remote inference hop (`~50–250 ms`) | Remote API / cold start (`150 ms – 10 s`) |
+| **Inference latency** | **`6–10 ms` CPU in-isolate** (no extra network hop) | Remote inference hop (`~50–250 ms`) | Remote API / cold start (`150 ms – 10 s`) |
 | **Custom weights** | **Any distilled HF checkpoint** (`distill/` + `pack_w7a8.py`) | Fixed provider model catalog | Full control (higher ops cost) |
 | **Data egress** | **Headline never leaves the Worker** | Sent to Workers AI backend | Sent to third-party API |
 
@@ -128,18 +131,18 @@ Public RSS Feeds (WSJ Markets / Bloomberg / MarketWatch, configurable via NEWS_F
         │  1-min Cron Trigger (* * * * *)
         ▼
 Cloudflare Worker (tape-pulse, Free Plan <= 10 ms CPU/req)
-  ├── Static CompiledWasm: worker/src/finbert_l6_w7.wasm (13.73 KiB gz, 0 lines C glue)
-  ├── Static Arena Layout: worker/src/finbert_l6_w7.layout.json (22.43 MiB, 16B-aligned)
+  ├── Static CompiledWasm: worker/src/finbert_l6_w7.wasm (11.49 KiB gz, 0 custom kernels, 0 lines C glue)
+  ├── Static Arena Layout: worker/src/finbert_l6_w7.layout.json (22.52 MiB, 16B-aligned)
   ├── Static Assets [assets]: finbert_l6_w7.bin (21.81 MiB) + vocab.json (460 KiB)
   ├── D1 (tape-pulse-db): stores ingested + scored market headlines
   ├── GET  /               -> Dark-slate editorial TapePulse dashboard (0 ms CPU)
-  ├── GET  /api/headlines  -> Scored feed + aggregate pulse stats (D1 read, 2 ms CPU)
-  └── POST /api/score      -> Live on-demand headline scoring (6–9 ms CPU, ZERO D1 writes)
+  ├── GET  /api/headlines  -> Scored feed + aggregate pulse stats (D1 read, 2–6 ms CPU)
+  └── POST /api/score      -> Live on-demand headline scoring (6–10 ms CPU, ZERO D1 writes)
 ```
 
 ## Repository Layout
 
-- `model/` — 100% glue-free Loopty `@kernel` definitions (`finbert_loopty.py`), `Pipeline.compile_wasm` builder (`build_wasm.py` → `finbert_l6_w7.wasm` + `finbert_l6_w7.layout.json`), and `TPW7` v2 weight packer (`pack_w7a8.py`).
+- `model/` — Pure idiomatic Loopty pipeline (`finbert_loopty.py`: `0` custom `@kernel`s, `loopty.stdlib.ml` + checked transforms), `Pipeline.compile_wasm` builder (`build_wasm.py` → `finbert_l6_w7.wasm` + `finbert_l6_w7.layout.json`), and `TPW7` v2 weight packer (`pack_w7a8.py`).
 - `distill/` — Reproducible zero-leakage 70/10/20 Financial PhraseBank + teacher KL distillation script (`distill_finbert_l6.py`) and evaluation metrics (`eval_results.json`).
 - `bench/` — Node v24 V8 parity/latency benchmark (`bench_v8.mjs`) and live Cloudflare Worker endpoint verifier (`bench_cloudflare.py`).
 - `worker/` — Cloudflare Worker (`src/index.js`, `src/finbert_l6_w7.wasm`, `src/finbert_l6_w7.layout.json`), D1 schema (`schema.sql`), `wrangler.toml`, and pre-built weights (`public/weights/finbert_l6_w7.bin`, `vocab.json`).
@@ -184,7 +187,7 @@ python3 bench/bench_cloudflare.py --url https://tape-pulse.<your-subdomain>.work
 ### 4. Rebuilding the Wasm Binary & Weights from Source
 
 ```bash
-# Verify all 10 Loopty @kernels (716 ISL obligations, 0 REFUTED) & recompile with zero DeprecationWarnings
+# Verify all 20 unique lowered Wasm schedules + ISL demand slice (711 obligations, 0 REFUTED) & recompile
 PYTHONWARNINGS=error::DeprecationWarning python3 model/build_wasm.py
 
 # Repack distilled MiniLM-L6 safetensors -> worker/public/weights/
