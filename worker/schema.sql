@@ -22,3 +22,8 @@ CREATE INDEX IF NOT EXISTS idx_headlines_status_fetched
 
 CREATE INDEX IF NOT EXISTS idx_headlines_fetched
   ON headlines (fetched_at DESC);
+
+CREATE TABLE IF NOT EXISTS cron_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);

@@ -270,7 +270,17 @@ async function handleGetHeadlines(request, env) {
      FROM headlines`
   );
 
-  const [listRes, statsRow] = await Promise.all([listQuery.all(), statsQuery.first()]);
+  const metaQuery = env.DB.prepare(
+    `SELECT value FROM cron_meta WHERE key = 'last_polled_at'`
+  )
+    .first()
+    .catch(() => null);
+
+  const [listRes, statsRow, metaRow] = await Promise.all([
+    listQuery.all(),
+    statsQuery.first(),
+    metaQuery,
+  ]);
   const totalScored = Number(statsRow?.total_scored || 0);
   return Response.json(
     {
@@ -282,6 +292,7 @@ async function handleGetHeadlines(request, env) {
         total_scored: totalScored,
         pending_count: Number(statsRow?.pending_count || 0),
         last_updated: statsRow?.last_updated || null,
+        last_polled_at: metaRow?.value || null,
       },
       headlines: listRes.results || [],
     },
@@ -404,6 +415,16 @@ async function runScheduledTick(env) {
       )
       .run();
     scoredId = pending.id;
+  }
+  try {
+    await env.DB.prepare(
+      `INSERT INTO cron_meta (key, value) VALUES ('last_polled_at', ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+    )
+      .bind(fetchedAt)
+      .run();
+  } catch {
+    // Table may not be migrated yet on fresh installs before schema.sql runs
   }
   console.log(JSON.stringify({ cron_tick: true, feeds: feedStats, inserted, scored_id: scoredId }));
 }
@@ -668,9 +689,9 @@ const UI_HTML = `<!doctype html>
       </div>
 
       <div class="card">
-        <div class="kpi-label">Last Updated</div>
+        <div class="kpi-label">1-Min Edge Cron</div>
         <div class="kpi-big" id="kpi-updated" style="font-size:19px;margin-top:12px">--</div>
-        <div class="kpi-sub">1-min edge worker cron</div>
+        <div class="kpi-sub" id="kpi-latest-sub">Latest headline --</div>
       </div>
     </section>
 
@@ -822,7 +843,11 @@ const UI_HTML = `<!doctype html>
         document.getElementById("cnt-bear").textContent = s.bearish;
         document.getElementById("cnt-scored").textContent = s.total_scored;
         document.getElementById("cnt-pending").textContent = s.pending_count;
-        document.getElementById("kpi-updated").textContent = relTime(s.last_updated);
+        document.getElementById("kpi-updated").textContent = s.last_polled_at
+          ? "Polled " + relTime(s.last_polled_at)
+          : relTime(s.last_updated);
+        document.getElementById("kpi-latest-sub").textContent =
+          "Latest headline " + relTime(s.last_updated);
         renderFeed();
       } catch (err) {
         document.getElementById("feed").innerHTML = '<div class="empty">Unable to fetch headlines right now.</div>';
