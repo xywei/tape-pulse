@@ -44,7 +44,7 @@ Conventional WebAssembly ML runtimes (`onnxruntime-web`, `Transformers.js`, `lla
 Five compiler and numerical techniques stack together to bring a real 22.7M-parameter encoder inside the 10 ms Free Plan ceiling:
 
 ### 1. Pure Idiomatic [Loopty](https://github.com/xywei/loopty) — Textbook Math + Checked Transforms
-[`model/finbert_loopty.py`](model/finbert_loopty.py) defines **zero custom `@kernel` functions** and **zero hand-written C**. Every operation is imported verbatim as a 3-to-15-line shape-polymorphic math kernel from `loopty.stdlib.ml` (`linear`, `embedding_lookup_i8`, `layernorm`, `residual_layernorm`, `gelu`, `quant_row_i8`, `multi_head_attention`, `top_k_compact_rows`, `pooler_tanh_classifier`), wired with zero-copy `IndexView`/`ReshapeView`/`SubView` tensor views, and transformed mechanically:
+[`model/finbert_loopty.py`](model/finbert_loopty.py) defines **zero custom `@kernel` functions** and **zero hand-written C**. Every operation is imported verbatim as a 3-to-15-line shape- and dtype-polymorphic `Real` math kernel from `loopty.stdlib.ml` (`linear`, `embedding_lookup_i8`, `layernorm`, `residual_layernorm`, `gelu`, `quant_row_i8`, `multi_head_attention`, `top_k_compact_rows`, `pooler_tanh_classifier`), wired with zero-copy `IndexView`/`ReshapeView`/`SubView` tensor views, and lowered mechanically via checked precision/quantization and fusion transforms:
 
 ```python
 lin_q = Schedule(ml.linear, target="wasm").quantize("w", "W7A8", k_tile=16)

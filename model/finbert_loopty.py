@@ -4,14 +4,16 @@ Zero custom ``@kernel`` definitions, zero hand-written C glue, zero manual
 layer splitting, and zero raw stride arithmetic:
 
   - Every compute primitive is imported verbatim from :mod:`loopty.stdlib.ml`
-    (textbook 3-line ``linear``, ``embedding_lookup_i8``, ``layernorm``,
-    ``residual_layernorm``, ``gelu``, ``quant_row_i8``,
-    ``multi_head_attention``, ``multi_head_attention_with_importance``,
-    ``top_k_compact_rows``, and ``pooler_tanh_classifier``).
-  - Checked W7A8 weight quantization is applied via
-    ``Schedule(ml.linear, target="wasm").quantize("w", "W7A8", k_tile=16)``,
-    lowering directly to Wasm Relaxed-SIMD ``i32x4.relaxed_dot_i8x16_i7x16_add_s``
-    (``0x113``).
+    (shape- and dtype-polymorphic ``Real`` kernels: 3-line ``linear``,
+    ``embedding_lookup_i8``, ``layernorm``, ``residual_layernorm``, ``gelu``,
+    ``quant_row_i8``, ``multi_head_attention``,
+    ``multi_head_attention_with_importance``, ``top_k_compact_rows``, and
+    ``pooler_tanh_classifier``).
+  - Checked precision & W7A8 weight quantization are applied in the schedule:
+    ``Schedule(ml.linear, target="wasm").quantize("w", "W7A8", k_tile=16)``
+    lowers directly to Wasm Relaxed-SIMD ``i32x4.relaxed_dot_i8x16_i7x16_add_s``
+    (``0x113``), while the remaining ``Real`` stdlib kernels specialize cleanly
+    to FP32 under fixed-point ``Pipeline`` dtype unification.
   - Multi-head attention uses ``ml.schedule_mha(..., target="wasm")`` (checked
     loop fusion + ISL-verified storage contraction + vectorization).
   - Epilogue quantizers are composed via ``Pipeline.fuse_stages(...)`` with
@@ -482,17 +484,20 @@ def run_model_surgery_plan(seq_len: int = MAX_TOKENS) -> dict[str, Any]:
     plan = pruned_pipe.fit_budget(
         max_ms=10.0,
         max_mem_mb=128.0,
-        profile="wasm_relaxed_simd",
-        size_hints={"T": seq_len},
+        device="wasm_relaxed_simd",
+        shape_hints={"T": seq_len},
+        precision_candidates=("W7A8", "Q8_0", "Q4_0"),
     )
     return {
         "fits": plan.fits,
-        "estimated_ms": round(plan.estimated_ms, 2),
-        "estimated_mem_mb": round(plan.estimated_mem_mb, 2),
-        "quant_config": plan.quant_config,
-        "strips": plan.strips,
+        "estimated_ms": round(plan.est_ms, 2),
+        "estimated_mem_mb": round(plan.est_mem_mb, 2),
+        "precision_map": dict(plan.precision_map),
+        "pruned_stages": list(plan.pruned_stages),
+        "arena_bytes": plan.arena_bytes,
+        "weight_bytes": plan.weight_bytes,
         "slice_verified": slice_report.verified,
-        "pruned_stages": list(slice_report.pruned_stages),
+        "slice_pruned_stages": list(slice_report.pruned_stages),
     }
 
 
